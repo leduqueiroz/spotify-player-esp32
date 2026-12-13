@@ -34,7 +34,7 @@ constexpr uint16_t COR_PRETO = 0x0000;
 
 // ---------- Tempos (ms) ----------
 #define DESCANSO_MS (120UL * 1000)
-#define PAUSA_LONGA_MS (10UL * 60 * 1000)
+#define PAUSA_LONGA_MS (2UL * 60 * 1000)  // pausado há 2 min: volta ao estado inicial
 #define CLIMA_INTERVALO_MS (30UL * 60 * 1000)
 #define POLL_RAPIDO_MS 3000
 #define POLL_LENTO_MS 10000
