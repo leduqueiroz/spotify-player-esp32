@@ -1,0 +1,5 @@
+# Credenciais: nunca versionar
+secrets.h
+# Build e lixo do macOS
+build/
+.DS_Store
