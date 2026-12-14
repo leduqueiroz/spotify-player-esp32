@@ -313,7 +313,9 @@ bool ajustes_trabalhar() {
   bool conectado = WiFi.status() == WL_CONNECTED;
   if (conectado != conectadoAntes) {
     conectadoAntes = conectado;
-    publicar();
+    publicar(conectado ? "Wi-Fi conectado" : nullptr);
+    // Wi-Fi configurado pela rede própria: ela já não serve (o celular volta para a rede da casa).
+    if (conectado && s_apAtivo) ajustes_ap_parar();
   }
   if (s_reconectar && (int32_t)(millis() - s_reconectarEm) >= 0) {
     s_reconectar = false;

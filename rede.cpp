@@ -121,6 +121,7 @@ bool baixar_imagem(const char* url, const char* caminho, size_t maxBytes) {
 // API do Spotify: conexão HTTPS persistente, HTTP/1.1 com keep-alive.
 
 static WiFiClientSecure* s_api = nullptr;
+static char s_ultimoCab[48] = "";  // diagnóstico: como veio o corpo da última resposta
 static const char* API_HOST = "api.spotify.com";
 
 void api_spotify_fechar() {
@@ -259,8 +260,10 @@ static int api_uma_vez(const char* metodo, const char* caminho, const char* auth
   if (n <= 0 || n >= (int)sizeof(cab) || c.write((const uint8_t*)cab, n) != (size_t)n) return -1;
   if (lenCorpo && c.write((const uint8_t*)corpo, lenCorpo) != lenCorpo) return -1;
 
+  uint32_t tEnv = millis();
   char l[160];
   if (!ler_linha(c, l, sizeof(l), 15000)) return -1;
+  uint32_t tStatus = millis();
   int codigo = 0;
   if (sscanf(l, "HTTP/1.%*d %d", &codigo) != 1) return -1;
   int tamanho = -1;
@@ -277,9 +280,13 @@ static int api_uma_vez(const char* metodo, const char* caminho, const char* auth
     tamanho = 0;
     chunked = false;
   }
+  uint32_t tCab = millis();
   if (!chunked && tamanho < 0) fechar = true;  // corpo vai até a conexão fechar
+  snprintf(s_ultimoCab, sizeof(s_ultimoCab), "%s%d%s st=%u cab=%u", chunked ? "chunked " : "len=", chunked ? 0 : tamanho,
+           fechar ? " close" : "", (unsigned)(tStatus - tEnv), (unsigned)(tCab - tStatus));
   Corpo body(c, tamanho, chunked);
-  if (codigo >= 200 && codigo < 300 && leitor) leitor(body, tamanho);
+  // Sem corpo (204, ou Content-Length 0): não chama o leitor, que esperaria dados até o tempo limite.
+  if (codigo >= 200 && codigo < 300 && leitor && !body.terminou()) leitor(body, tamanho);
   body.descartar();
   if (fechar || !body.terminou()) api_spotify_fechar();
   return codigo;
@@ -296,7 +303,7 @@ int api_spotify(const char* metodo, const char* caminho, const char* auth, const
   }
   if (codigo < 0) api_spotify_fechar();
   uint32_t dt = millis() - t0;
-  if (dt > 1500) Serial.printf("[api] %s %.40s: %u ms\n", metodo, caminho, (unsigned)dt);
+  if (dt > 1500) Serial.printf("[api] %s %.40s: HTTP %d, %u ms (%s)\n", metodo, caminho, codigo, (unsigned)dt, s_ultimoCab);
   return codigo;
 }
 
