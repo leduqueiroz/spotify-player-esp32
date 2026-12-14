@@ -15,6 +15,30 @@ static DNSServer* s_dns = nullptr;
 static bool s_apAtivo = false;
 static char s_nonce[12] = "";  // "state" do login em andamento
 static bool s_reconectar = false;
+static String s_redes;  // <option>s da última busca de redes (busca na hora derrubaria o celular da rede da placa)
+
+// Procura as redes uma vez: a busca troca de canal e desconecta quem está na rede própria.
+static void redes_buscar() {
+  int n = WiFi.scanNetworks();
+  String h, vistos = "\n";
+  for (int i = 0; i < n; i++) {
+    String s = WiFi.SSID(i);
+    if (!s.length() || vistos.indexOf("\n" + s + "\n") >= 0) continue;
+    vistos += s + "\n";
+    String e;
+    for (char c : s) {
+      if (c == '<') e += "&lt;";
+      else if (c == '>') e += "&gt;";
+      else if (c == '&') e += "&amp;";
+      else if (c == '"') e += "&quot;";
+      else e += c;
+    }
+    h += "<option value=\"" + e + "\">" + e + (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? " (aberta)" : "") + "</option>";
+  }
+  WiFi.scanDelete();
+  s_redes = h;
+  Serial.printf("[ajustes] %d redes encontradas\n", n);
+}
 static uint32_t s_reconectarEm = 0;
 
 void wifi_credenciais(String& ssid, String& senha) {
@@ -119,21 +143,14 @@ static void pagina_inicial() {
   h += conectado ? "<p>Conectado em <b>" + html_escapar(WiFi.SSID()) + "</b>.</p>"
                  : (ssidAtual.length() ? "<p>Sem conexão com <b>" + html_escapar(ssidAtual) + "</b>.</p>"
                                        : String("<p>Nenhum Wi-Fi configurado.</p>"));
-  int n = WiFi.scanNetworks();
-  h += "<form method=post action=\"/wifi?" + k + "\"><select name=ssid>";
-  String vistos = "\n";
-  for (int i = 0; i < n; i++) {
-    String s = WiFi.SSID(i);
-    if (!s.length() || vistos.indexOf("\n" + s + "\n") >= 0) continue;
-    vistos += s + "\n";
-    String e = html_escapar(s);
-    h += "<option value=\"" + e + "\">" + e + (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? " (aberta)" : "") +
-         "</option>";
-  }
-  WiFi.scanDelete();
-  h += "<option value=\"\">Outra rede (digite abaixo)</option></select>";
-  h += "<input name=outra placeholder=\"Nome da rede (só se for outra)\" autocapitalize=off>";
-  h += "<input name=senha type=password placeholder=\"Senha do Wi-Fi\" autocomplete=off>";
+  // Na rede da casa dá para buscar na hora; na rede própria usa a busca feita ao ligá-la.
+  if (conectado || !s_redes.length()) redes_buscar();
+  h += "<form method=post action=\"/wifi?" + k + "\">";
+  if (s_redes.length()) h += "<select name=ssid>" + s_redes + "</select>";
+  else h += "<input name=ssid placeholder=\"Nome da rede\" autocapitalize=off>";  // nenhuma rede encontrada
+  h += "<input name=senha id=senha type=password placeholder=\"Senha do Wi-Fi\" autocomplete=off autocapitalize=off>";
+  h += "<label style=\"display:block;margin-top:10px;color:#bbb\"><input type=checkbox style=\"width:auto;margin:0 8px 0 0\" "
+       "onclick=\"document.getElementById('senha').type=this.checked?'text':'password'\">Mostrar senha</label>";
   h += "<button>Salvar Wi-Fi</button></form>";
   responder(200, h);
 }
@@ -141,7 +158,6 @@ static void pagina_inicial() {
 static void salvar_wifi() {
   if (!autorizado()) return responder(403, "<h1>Link vencido</h1><p>Leia de novo o QR code na tela da placa.</p>");
   String ssid = s_srv->arg("ssid");
-  if (!ssid.length()) ssid = s_srv->arg("outra");
   ssid.trim();
   String senha = s_srv->arg("senha");
   if (!ssid.length() || ssid.length() > 32 || senha.length() > 63) {
@@ -153,7 +169,7 @@ static void salvar_wifi() {
   p.putString("ssid", ssid);
   p.putString("senha", senha);
   p.end();
-  Serial.printf("[ajustes] Wi-Fi novo salvo: %s\n", ssid.c_str());
+  Serial.println("[ajustes] Wi-Fi novo salvo");
   responder(200, "<h1 class=ok>Wi-Fi salvo</h1><p>A placa vai conectar em <b>" + html_escapar(ssid) +
                      "</b>. Pode fechar esta página; o celular volta para a sua rede.</p>"
                      "<p>Se a senha estiver errada, a rede <b>" AP_NOME "</b> aparece de novo em 30 s.</p>");
@@ -258,6 +274,7 @@ void ajustes_ap_iniciar() {
     aleatorio(g_estado.ajustes.apSenha, 9, "23456789");
   }
   WiFi.mode(WIFI_AP_STA);
+  redes_buscar();  // antes de alguém entrar na rede própria
   WiFi.softAP(AP_NOME, g_estado.ajustes.apSenha);
   s_dns = new DNSServer();
   s_dns->start(53, "*", WiFi.softAPIP());

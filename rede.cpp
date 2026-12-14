@@ -351,7 +351,7 @@ static void tarefa(void*) {
       // Com alguém na rede própria, não troca de canal (derrubaria o celular).
       bool podeTentar = !g_estado.ajustes.ap || WiFi.softAPgetStationNum() == 0;
       if (podeTentar && ssid.length() && (int32_t)(agoraW - proxTentativa) >= 0) {
-        Serial.printf("[rede] sem Wi-Fi (%s); tentando de novo\n", ssid.c_str());
+        Serial.printf("[rede] sem Wi-Fi; tentando de novo\n");
         WiFi.disconnect(false);
         WiFi.begin(ssid.c_str(), senha.c_str());
         proxTentativa = agoraW + esperaWifi;
@@ -362,7 +362,7 @@ static void tarefa(void*) {
     }
     if (!g_estado.rede.wifi) {
       esperaWifi = 15000;
-      Serial.printf("[rede] Wi-Fi ok (%s), IP %s, RSSI %d\n", ssid.c_str(), WiFi.localIP().toString().c_str(),
+      Serial.printf("[rede] Wi-Fi ok, IP %s, RSSI %d\n", WiFi.localIP().toString().c_str(),
                     WiFi.RSSI());
       marcar(&RedeEstado::wifi, true);
       if (g_estado.ajustes.ap && !g_estado.ajustes.pedido) ajustes_ap_parar();
