@@ -117,7 +117,8 @@ static void pagina_inicial() {
 
   h += "<h2>Wi-Fi</h2>";
   h += conectado ? "<p>Conectado em <b>" + html_escapar(WiFi.SSID()) + "</b>.</p>"
-                 : "<p>Sem conexão com <b>" + html_escapar(ssidAtual) + "</b>.</p>";
+                 : (ssidAtual.length() ? "<p>Sem conexão com <b>" + html_escapar(ssidAtual) + "</b>.</p>"
+                                       : String("<p>Nenhum Wi-Fi configurado.</p>"));
   int n = WiFi.scanNetworks();
   h += "<form method=post action=\"/wifi?" + k + "\"><select name=ssid>";
   String vistos = "\n";

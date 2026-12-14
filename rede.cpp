@@ -316,7 +316,8 @@ static void tarefa(void*) {
   wifi_credenciais(ssid, senha);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(ssid.c_str(), senha.c_str());
+  if (ssid.length()) WiFi.begin(ssid.c_str(), senha.c_str());
+  else Serial.println("[rede] nenhum Wi-Fi configurado: use o celular (rede " AP_NOME ")");
 
   uint32_t esperaWifi = 15000;
   uint32_t semWifiDesde = millis();
@@ -346,10 +347,10 @@ static void tarefa(void*) {
         semWifiDesde = millis();
       }
       uint32_t agoraW = millis();
-      if (!g_estado.ajustes.ap && agoraW - semWifiDesde > AP_SEM_WIFI_MS) ajustes_ap_iniciar();
+      if (!g_estado.ajustes.ap && (!ssid.length() || agoraW - semWifiDesde > AP_SEM_WIFI_MS)) ajustes_ap_iniciar();
       // Com alguém na rede própria, não troca de canal (derrubaria o celular).
       bool podeTentar = !g_estado.ajustes.ap || WiFi.softAPgetStationNum() == 0;
-      if (podeTentar && (int32_t)(agoraW - proxTentativa) >= 0) {
+      if (podeTentar && ssid.length() && (int32_t)(agoraW - proxTentativa) >= 0) {
         Serial.printf("[rede] sem Wi-Fi (%s); tentando de novo\n", ssid.c_str());
         WiFi.disconnect(false);
         WiFi.begin(ssid.c_str(), senha.c_str());

@@ -3,8 +3,8 @@
 // SPOTIFY_* são gravados por: python3 tools/get_refresh_token.py
 #pragma once
 
-#define WIFI_SSID "sua-rede"
-#define WIFI_PASS "sua-senha"
+#define WIFI_SSID ""  // opcional: vazio = escolher pelo celular (rede Spotify-CYD)
+#define WIFI_PASS ""
 
 #define SPOTIFY_CLIENT_ID ""
 #define SPOTIFY_CLIENT_SECRET ""
