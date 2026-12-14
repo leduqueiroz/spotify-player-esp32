@@ -107,7 +107,7 @@ static void pagina_inicial() {
   String h = "<h1>Spotify CYD</h1>";
 
   h += "<h2>Conta do Spotify</h2>";
-  h += conta.length() ? "<p>Conectada: <b>" + html_escapar(conta) + "</b></p>" : String("<p>Conta definida no código.</p>");
+  if (conta.length()) h += "<p>Conectada: <b>" + html_escapar(conta) + "</b></p>";
   if (conectado) {
     h += "<a class=b href=\"/login?" + k + "\">Entrar com uma conta do Spotify</a>";
     h += "<p>A conta precisa estar liberada no painel do app do Spotify (User Management).</p>";

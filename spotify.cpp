@@ -159,9 +159,41 @@ bool spotify_trocar_conta(const char* codigo, char* nome, size_t n) {
   return true;
 }
 
+static bool s_contaBuscada = false;
+
+// Nome da conta em uso, para a tela de ajustes (uma vez por boot, se ainda não souber).
+static void conta_buscar() {
+  s_contaBuscada = true;
+  {
+    Trava t;
+    if (g_estado.ajustes.conta[0]) return;
+  }
+  char conta[64] = "";
+  api_spotify("GET", "/v1/me", s_auth, nullptr, [&](Stream& s, int) {
+    JsonDocument filtro;
+    filtro["display_name"] = true;
+    filtro["id"] = true;
+    JsonDocument doc;
+    if (deserializeJson(doc, s, DeserializationOption::Filter(filtro))) return;
+    const char* d = doc["display_name"] | (const char*)doc["id"];
+    if (d) strlcpy(conta, d, sizeof(conta));
+  });
+  if (!conta[0]) return;
+  Serial.printf("[spotify] conta: %s\n", conta);
+  Preferences p;
+  p.begin("spotify", false);
+  p.putString("conta", conta);
+  p.end();
+  Trava t;
+  strlcpy(g_estado.ajustes.conta, conta, sizeof(g_estado.ajustes.conta));
+  g_estado.ajustes.versao++;
+}
+
 bool spotify_token_garantir() {
   if (s_temToken && (int32_t)(s_expiraEm - millis()) > (int32_t)(5UL * 60 * 1000)) return true;
-  return token_renovar();
+  bool ok = token_renovar();
+  if (ok && !s_contaBuscada) conta_buscar();
+  return ok;
 }
 
 uint32_t spotify_bloqueado_ms() {

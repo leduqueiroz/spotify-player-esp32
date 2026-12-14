@@ -117,8 +117,9 @@ static void desenhar(Canvas& c) {
     linhas(c, 74, ls, 6, t);
   } else if (s.wifi) {
     snprintf(l1, sizeof(l1), "Wi-Fi: %s", s.ssid);
-    snprintf(l2, sizeof(l2), "Conta: %s", s.conta[0] ? s.conta : "do c\xC3\xB3" "digo");
-    const char* ls[] = {"Leia com o celular", "na mesma rede para", "trocar a conta do", "Spotify ou o Wi-Fi.", "", l1, l2};
+    snprintf(l2, sizeof(l2), "Conta: %s", s.conta);
+    const char* ls[] = {"Leia com o celular", "na mesma rede para", "trocar a conta do", "Spotify ou o Wi-Fi.", "", l1,
+                        s.conta[0] ? l2 : nullptr};
     texto(c, F_M13, 174, 52, "Pelo celular", t);
     linhas(c, 74, ls, 7, t);
   } else {
