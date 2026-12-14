@@ -39,6 +39,14 @@ static const Frase FRASES_CHUVA[] = {
     {"Tá caindo", "o mundo, porra.", "Fica em casa e solta o som."},
 };
 
+// Chuva prevista para a próxima hora. A legenda dá lugar à estimativa
+// ("Chuva em uns 45 min, 70% de chance"); a daqui só aparece se faltar a previsão.
+static const Frase FRASES_VEM_CHUVA[] = {
+    {"Vai chover,", "porra.", "Recolhe a roupa do varal."},
+    {"A chuva vem,", "caralho.", "Recolhe a roupa do varal."},
+    {"Porra,", "vai chover.", "Recolhe a roupa do varal."},
+};
+
 static const Frase FRASES_TEMPESTADE[] = {
     {"Vai alagar", "a porra toda.", "Fica em casa e aumenta o som."},
     {"Que temporal", "do caralho.", "Tira tudo da tomada. Menos o som."},

@@ -17,6 +17,8 @@ static struct {
   bool climaValido;
   Clima tipo;
   bool soSol;
+  int chuvaEm;  // minutos para a chuva prevista; -1 = nenhuma
+  int chuvaChance;
   int temperatura;
   bool descanso;
   bool tocando;
@@ -44,7 +46,10 @@ static void retratar() {
     s.climaValido = c.valido;
     // Reclassifica com a hora atual: dia e noite seguem o relógio (6h-19h), não o pôr do sol.
     bool soSol = false;
-    s.tipo = c.valido ? clima_classificar(c.codigo, c.temperatura, clima_eh_dia(c.dia), soSol) : Clima::Nublado;
+    s.chuvaEm = clima_chuva_em_min(c, agora);
+    s.chuvaChance = c.chuvaChance;
+    s.tipo = c.valido ? clima_classificar(c.codigo, c.temperatura, clima_eh_dia(c.dia), s.chuvaEm >= 0, soSol)
+                      : Clima::Nublado;
     s.soSol = soSol;
     s.temperatura = (int)lroundf(c.temperatura);
     const PlayerEstado& p = g_estado.player;
@@ -150,6 +155,16 @@ static void hhmm(char* out, size_t n) {
 }
 
 // Antes do primeiro clima: tela neutra, sem frase (a frase depende do clima de verdade).
+// Legenda da frase. Com chuva prevista, a estimativa entra no lugar do texto fixo.
+static const char* legenda() {
+  static char buf[64];
+  if (s.tipo != Clima::VemChuva || s.chuvaEm < 0) return s_frase->legenda;
+  int min = (s.chuvaEm + 2) / 5 * 5;  // de 5 em 5 min
+  if (min < 5) snprintf(buf, sizeof(buf), "Chuva a qualquer momento, %d%% de chance.", s.chuvaChance);
+  else snprintf(buf, sizeof(buf), "Chuva em uns %d min, %d%% de chance.", min, s.chuvaChance);
+  return buf;
+}
+
 static void desenhar_conectando(Canvas& c) {
   ret_preencher(c, c.x0, c.y0, c.w, c.h, COR_TINTA);
   texto_centro(c, F_M15, 160, 100, "Conectando\xE2\x80\xA6", COR_BRANCO);
@@ -179,7 +194,7 @@ static void desenhar(Canvas& c) {
   if (!s.descanso) {
     texto(c, F_M30, 16, 18, s_frase->l1, t);
     texto(c, F_M30, 16, 51, s_frase->l2, t);
-    texto(c, F_R11, 16, 94, s_frase->legenda, t, OP(65));
+    texto(c, F_R11, 16, 94, legenda(), t, OP(65));
     linha_h(c, 16, 160, 289, 1, t, OP(35));
     botao_play_pause(c, 40, 200, 48, false, corCirculo, s_base);
     ret_preencher(c, 74, 184, 1, 31, t, OP(35));
@@ -195,7 +210,7 @@ static void desenhar(Canvas& c) {
 
   texto(c, F_M30, 16, 14, s_frase->l1, t);
   texto(c, F_M30, 16, 47, s_frase->l2, t);
-  texto(c, F_R11, 16, 88, s_frase->legenda, t, OP(65));
+  texto(c, F_R11, 16, 88, legenda(), t, OP(65));
   linha_h(c, 16, 116, 289, 1, t, OP(35));
 
   if (!capas_desenhar(c, CAPA_DESCANSO, 16, 126, 7)) forma_ret_arred(c, 16, 126, 44, 44, 7, t, OP(15));

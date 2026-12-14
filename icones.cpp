@@ -179,6 +179,20 @@ void icone_clima(Canvas& c, Clima tipo, float cx, float cy, uint16_t cor, uint32
       }
       break;
     }
+    case Clima::VemChuva: {  // nuvem balançando e uma gota só, caindo devagar a cada 2,5 s
+      float dx = 1.5f * sinf(t * PI2 / 4.f);
+      float ny = cy - 7;
+      sdf_pintar(c, bx0, by0, bx1, by1, cor, 255,
+                 [&](float px, float py) { return fabsf(sd_nuvem(px, py, cx + dx, ny, 0.9f)) - 1.f; });
+      float fase = fmodf(t / 2.5f, 1.f);
+      if (fase < 0.6f) {
+        float f = fase / 0.6f;
+        float gx = cx + 2, gy = cy + 6 + f * 12;
+        uint8_t a = (uint8_t)(255 * sinf(f * 3.14159f));
+        forma_linha(c, gx, gy, gx - 1.5f, gy + 5, 2.f, cor, a);
+      }
+      break;
+    }
     case Clima::Tempestade: {  // nuvem e raio piscando a cada ~3 s
       float ny = cy - 7;
       sdf_pintar(c, bx0, by0, bx1, by1, cor, 255,

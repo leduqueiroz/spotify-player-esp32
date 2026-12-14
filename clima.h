@@ -13,7 +13,10 @@ struct Paleta {
 
 const Paleta& clima_paleta(Clima c);
 const char* clima_nome(Clima c);
-Clima clima_classificar(int codigo, float temperatura, bool dia, bool& soSol);
+// vemChuva: há chuva prevista para a próxima hora (só vale se não estiver chovendo agora).
+Clima clima_classificar(int codigo, float temperatura, bool dia, bool vemChuva, bool& soSol);
+// Minutos que faltam para a chuva prevista, contando o tempo desde a consulta. -1 = nenhuma.
+int clima_chuva_em_min(const ClimaEstado& e, uint32_t agora);
 // Dia = das 6h às 19h pelo relógio (sem relógio: usa o is_day da Open-Meteo).
 bool clima_eh_dia(bool diaApi);
 // Sorteia uma frase do clima, sem repetir a última mostrada.
