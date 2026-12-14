@@ -9,6 +9,7 @@ static Rect s_realce;
 void tela_iniciar() {
   tft.init();
   tft.setRotation(1);
+  tft.invertDisplay(true);  // este painel da CYD vem com as cores invertidas
   tft.setSwapBytes(true);  // a faixa guarda RGB565 nativo; a troca de bytes é feita no envio
   tft.fillScreen(TFT_BLACK);
 }

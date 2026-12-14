@@ -193,7 +193,6 @@ static void desenhar(Canvas& c) {
     return;
   }
 
-  texto_centro(c, F_R11, 280, 84, hora, t, OP(65));
   texto(c, F_M30, 16, 14, s_frase->l1, t);
   texto(c, F_M30, 16, 47, s_frase->l2, t);
   texto(c, F_R11, 16, 88, s_frase->legenda, t, OP(65));
@@ -219,9 +218,11 @@ static void desenhar(Canvas& c) {
   ret_preencher(c, 16, 181, w, 3, t);
 
   uint8_t ctl = s.ocupado ? OP(30) : 255;  // travados até o Spotify confirmar
-  icone_voltar(c, 79 - 13, 213 - 13, 26, t, ctl);
-  botao_play_pause(c, 160, 212, 40, s.tocando, corCirculo, s_base, ctl);
-  icone_pular(c, 241 - 13, 213 - 13, 26, t, ctl);
+  // Controles à esquerda e hora grande à direita, como na tela inicial.
+  icone_voltar(c, 30 - 13, 213 - 13, 26, t, ctl);
+  botao_play_pause(c, 92, 212, 40, s.tocando, corCirculo, s_base, ctl);
+  icone_pular(c, 154 - 13, 213 - 13, 26, t, ctl);
+  texto_direita(c, F_M40, 306, 190, hora, t);
 }
 
 // ---------- Tela ----------
@@ -258,8 +259,8 @@ static bool toque(int x, int y, Rect& area, int& acao) {
   static const struct {
     Rect r;
     int a;
-  } ZONAS[] = {{{0, 0, 320, 118}, A_INICIO},   {{0, 118, 320, 68}, A_PLAYER}, {{0, 186, 118, 54}, A_VOLTAR},
-               {{118, 186, 84, 54}, A_TOCAR}, {{202, 186, 118, 54}, A_PULAR}};
+  } ZONAS[] = {{{0, 0, 320, 118}, A_INICIO},   {{0, 118, 320, 68}, A_PLAYER}, {{0, 186, 61, 54}, A_VOLTAR},
+               {{61, 186, 62, 54}, A_TOCAR},  {{123, 186, 62, 54}, A_PULAR}, {{185, 186, 135, 54}, A_PLAYER}};
   for (auto& z : ZONAS) {
     if (z.r.contem(x, y)) {
       if (s.ocupado && z.a >= A_VOLTAR) return false;  // controles travados
