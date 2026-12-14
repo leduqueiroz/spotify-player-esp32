@@ -9,6 +9,7 @@ extern "C" {
 #include "estado.h"
 #include "fontes.h"
 #include "icones.h"
+#include "spotify.h"
 #include "ui.h"
 
 #define QR_MAX 57  // versão 10
@@ -26,6 +27,8 @@ static struct {
 
 static uint32_t s_ultimo = 0;
 static uint32_t s_abertaEm = 0;
+static uint32_t s_confirmarAte = 0;  // "Apagar tudo" pede um segundo toque em até 4 s
+static bool s_semConta = false;
 
 static void qr_copiar(esp_qrcode_handle_t q) {
   s_qrLado = min(esp_qrcode_get_size(q), QR_MAX);
@@ -56,6 +59,7 @@ static void retratar() {
     strlcpy(s.conta, a.conta, sizeof(s.conta));
     strlcpy(s.msg, a.msg, sizeof(s.msg));
     s.versao = a.versao;
+    s_semConta = a.semConta;
   }
   s.clientes = s.ap ? WiFi.softAPgetStationNum() : 0;
   strlcpy(s.ssid, s.wifi ? WiFi.SSID().c_str() : "", sizeof(s.ssid));
@@ -74,6 +78,13 @@ static void retratar() {
     s_qrLado = 0;
   }
 }
+
+static void desenhar_apagando(Canvas& c) {
+  ret_preencher(c, c.x0, c.y0, c.w, c.h, COR_TINTA);
+  texto_centro(c, F_M15, 160, 110, "Apagando tudo\xE2\x80\xA6", COR_BRANCO);
+}
+
+static void ret_preencher_tela_apagando() { render_tela(desenhar_apagando); }
 
 static void linhas(Canvas& c, int y, const char* const* ls, int n, uint16_t t) {
   for (int i = 0; i < n; i++) {
@@ -118,17 +129,34 @@ static void desenhar(Canvas& c) {
   } else if (s.wifi) {
     snprintf(l1, sizeof(l1), "Wi-Fi: %s", s.ssid);
     snprintf(l2, sizeof(l2), "Conta: %s", s.conta);
-    const char* ls[] = {"Leia com o celular", "na mesma rede para", "trocar a conta do", "Spotify ou o Wi-Fi.", "", l1,
-                        s.conta[0] ? l2 : nullptr};
-    texto(c, F_M13, 174, 52, "Pelo celular", t);
-    linhas(c, 74, ls, 7, t);
+    if (s_semConta) {
+      const char* ls[] = {"Leia com o celular", "na mesma rede e", "entre com uma conta", "do Spotify.", "", l1};
+      texto(c, F_M13, 174, 52, "Conectar o Spotify", t);
+      linhas(c, 74, ls, 6, t);
+    } else {
+      const char* ls[] = {"Leia com o celular", "na mesma rede para", "trocar a conta do", "Spotify ou o Wi-Fi.", "", l1,
+                          s.conta[0] ? l2 : nullptr};
+      texto(c, F_M13, 174, 52, "Pelo celular", t);
+      linhas(c, 74, ls, 7, t);
+    }
   } else {
     const char* ls[] = {"Conectando ao Wi-Fi\xE2\x80\xA6"};
     linhas(c, 74, ls, 1, t);
   }
   if (s.msg[0]) {
-    texto_cortar(F_M11, s.msg, 296, l3, sizeof(l3));
+    texto_cortar(F_M11, s.msg, 168, l3, sizeof(l3));
     texto(c, F_M11, 12, 216, l3, t);
+  }
+
+  // Apagar tudo (pede confirmação)
+  bool confirmar = (int32_t)(s_confirmarAte - millis()) > 0;
+  if (confirmar) {
+    forma_ret_arred(c, 188, 204, 120, 30, 15, rgb565(0xD93025));
+    texto_centro(c, F_M13, 248, 210, "Confirmar?", COR_BRANCO);
+  } else {
+    forma_ret_arred(c, 188, 204, 120, 30, 15, t, OP(30));
+    forma_ret_arred(c, 189, 205, 118, 28, 14, COR_BRANCO);
+    texto_centro(c, F_M13, 248, 210, "Apagar tudo", t);
   }
 }
 
@@ -154,19 +182,23 @@ static void tick(uint32_t agora) {
     wifi = g_estado.rede.wifi;
   }
   int clientes = s.ap ? WiFi.softAPgetStationNum() : 0;
-  if (v != s.versao || wifi != s.wifi || clientes != s.clientes) {
+  static bool confirmavaAntes = false;
+  bool confirmando = (int32_t)(s_confirmarAte - agora) > 0;
+  bool mudouConfirmar = confirmando != confirmavaAntes;
+  confirmavaAntes = confirmando;
+  if (v != s.versao || wifi != s.wifi || clientes != s.clientes || mudouConfirmar) {
     retratar();
     render_tela(desenhar);
   }
   // Fecha sozinha depois de 5 min (a não ser que a placa esteja sem Wi-Fi).
-  if (s.wifi && !s.ap && agora - s_abertaEm > AJUSTES_FECHAR_MS) {
+  if (s.wifi && !s.ap && !s_semConta && agora - s_abertaEm > AJUSTES_FECHAR_MS) {
     Trava t;
     g_estado.ajustes.pedido = false;
   }
   if (!g_estado.ajustes.pedido) ui_ir(Tela::Clima);
 }
 
-enum { A_FECHAR };
+enum { A_FECHAR, A_APAGAR };
 
 static bool toque(int x, int y, Rect& area, int& acao) {
   s_abertaEm = millis();
@@ -175,10 +207,27 @@ static bool toque(int x, int y, Rect& area, int& acao) {
     acao = A_FECHAR;
     return true;
   }
+  if (x >= 182 && y >= 196) {
+    area = {182, 196, 138, 44};
+    acao = A_APAGAR;
+    return true;
+  }
   return false;
 }
 
 static void executar(int acao) {
+  if (acao == A_APAGAR) {
+    if ((int32_t)(s_confirmarAte - millis()) > 0) {
+      Serial.println("[ajustes] apagar tudo: Wi-Fi e conta esquecidos; reiniciando");
+      ret_preencher_tela_apagando();
+      spotify_apagar_tudo();
+      delay(300);
+      ESP.restart();
+    }
+    s_confirmarAte = millis() + 4000;
+    render_tela(desenhar);
+    return;
+  }
   if (acao == A_FECHAR) {
     {
       Trava t;

@@ -81,6 +81,7 @@ struct AjustesEstado {
   char apSenha[12];
   char conta[64];        // nome da conta do Spotify em uso
   char msg[80];          // último aviso (ex.: "Conta trocada")
+  bool semConta;         // nenhuma conta do Spotify (depois de "Apagar tudo")
   uint32_t versao;
 };
 

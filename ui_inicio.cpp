@@ -221,7 +221,8 @@ static void executar(int acao) {
     default: {
       int i = acao - A_CELULA0;
       if (i < s.n) {
-        acao_tocar_contexto(s.uri[i], s.nome[i], s.capa[i]);
+        // O que já está tocando abre o Player normal; o resto abre pronto para tocar.
+        if (i != celula_tocando()) player_selecionar(s.uri[i], s.nome[i], s.capa[i]);
         ui_ir(Tela::Player);
       }
       return;

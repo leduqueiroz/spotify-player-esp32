@@ -46,6 +46,7 @@ void ui_iniciar() {
 Tela ui_tela() { return s_tela; }
 
 void ui_ir(Tela t) {
+  if (t != Tela::Player) player_cancelar_selecao();
   s_tela = t;
   s_f = funcs(t);
   s_pendente = false;
@@ -89,6 +90,10 @@ void ui_loop() {
   bool ap = g_estado.ajustes.ap && !g_estado.rede.wifi;
   if (ap && !apVisto && s_tela != Tela::Ajustes) ui_ir(Tela::Ajustes);
   apVisto = ap;
+  static bool semContaVisto = false;
+  bool semConta = g_estado.ajustes.semConta && g_estado.rede.wifi;
+  if (semConta && !semContaVisto && s_tela != Tela::Ajustes) ui_ir(Tela::Ajustes);
+  semContaVisto = semConta;
 
   // A ação acontece depois do realce e com o dedo já fora da tela (toque longo não dispara ação).
   if (s_pendente && !segurando && (int32_t)(agora - s_pendEm) >= 0) {

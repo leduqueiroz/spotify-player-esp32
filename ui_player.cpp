@@ -16,6 +16,21 @@ static struct {
 
 static uint32_t s_geracaoCapa = 0, s_ultimoProgresso = 0, s_ultimaVerif = 0;
 
+// Escolhido no Início e ainda não tocado.
+static struct {
+  bool ativo;
+  char uri[64], nome[64], capa[200];
+} s_sel;
+
+void player_selecionar(const char* uri, const char* nome, const char* capa) {
+  s_sel.ativo = true;
+  strlcpy(s_sel.uri, uri, sizeof(s_sel.uri));
+  strlcpy(s_sel.nome, nome, sizeof(s_sel.nome));
+  strlcpy(s_sel.capa, capa, sizeof(s_sel.capa));
+}
+
+void player_cancelar_selecao() { s_sel.ativo = false; }
+
 // Nome + "." em até 2 linhas de 154 px; a segunda termina com "…" se não couber.
 static void quebrar_titulo(const char* nome) {
   char cheio[112];
@@ -59,18 +74,19 @@ static void retratar() {
     s.semAparelho = p.semAparelho;
     s.iniciando = p.iniciando && !p.semAparelho;
     s.ocupado = player_ocupado(p, agora);
-    const char* id = s.iniciando ? p.pedidoUri : p.faixa.id;
+    const char* id = s_sel.ativo ? s_sel.uri : (s.iniciando ? p.pedidoUri : p.faixa.id);
     mudouFaixa = strcmp(s.id, id) != 0;
     strlcpy(s.id, id, sizeof(s.id));
-    strlcpy(nome, s.iniciando ? p.pedidoNome : p.faixa.nome, sizeof(nome));
+    strlcpy(nome, s_sel.ativo ? s_sel.nome : (s.iniciando ? p.pedidoNome : p.faixa.nome), sizeof(nome));
     strlcpy(s.artista, p.faixa.artista, sizeof(s.artista));
     strlcpy(s.album, p.faixa.album, sizeof(s.album));
     s.progresso = player_progresso(p, agora);
     s.duracao = p.faixa.duracaoMs;
-    strlcpy(capa, s.iniciando ? p.pedidoCapa : p.faixa.capa300, sizeof(capa));
+    strlcpy(capa, s_sel.ativo ? s_sel.capa : (s.iniciando ? p.pedidoCapa : p.faixa.capa300), sizeof(capa));
+    if (s_sel.ativo) s.tocando = false;  // play pronto, ainda parado
     s.versao = p.versao;
   }
-  bool mostra = s.temFaixa || s.iniciando;
+  bool mostra = s.temFaixa || s.iniciando || s_sel.ativo;
   if (mudouFaixa || !s.titulo1[0]) quebrar_titulo(mostra ? nome : "Nada tocando");
   capas_pedir(CAPA_PLAYER, mostra ? capa : "");
   s_geracaoCapa = capas_geracao(CAPA_PLAYER);
@@ -102,7 +118,10 @@ static void desenhar(Canvas& c) {
   if (s.titulo2[0]) texto(c, F_M22, 150, 72, s.titulo2, t);
 
   char buf[112];
-  if (s.semAparelho) {
+  if (s_sel.ativo) {
+    texto(c, F_R12, 150, 102, "Toque no play", t, OP(60));
+    texto(c, F_R12, 150, 119, "para come\xC3\xA7" "ar", t, OP(60));
+  } else if (s.semAparelho) {
     texto(c, F_R11, 150, 102, "Abra o Spotify em", t, OP(60));
     texto(c, F_R11, 150, 117, "algum aparelho", t, OP(60));
   } else if (s.iniciando) {
@@ -116,13 +135,14 @@ static void desenhar(Canvas& c) {
     texto(c, F_R12, 150, 102, "Escolha algo no In\xC3\xAD" "cio", t, OP(60));
   }
 
-  if (!s.iniciando) progresso(c);
+  if (!s.iniciando && !s_sel.ativo) progresso(c);
   linha_h(c, 16, 174, 289, 1, t, OP(10));
 
   uint8_t ctl = s.ocupado ? OP(30) : 255;  // travados até o Spotify confirmar
-  icone_voltar(c, 81 - 15, 206 - 15, 30, t, ctl);
-  botao_play_pause(c, 160, 206, 56, s.tocando, COR_TINTA, COR_BRANCO, ctl);
-  icone_pular(c, 239 - 15, 206 - 15, 30, t, ctl);
+  uint8_t lados = s_sel.ativo ? OP(20) : ctl;  // voltar/pular não valem antes de tocar
+  icone_voltar(c, 81 - 15, 206 - 15, 30, t, lados);
+  botao_play_pause(c, 160, 206, 56, s.tocando, COR_TINTA, COR_BRANCO, s_sel.ativo ? 255 : ctl);
+  icone_pular(c, 239 - 15, 206 - 15, 30, t, lados);
 }
 
 enum { A_CASA, A_ALEATORIO, A_LISTA, A_VOLTAR, A_TOCAR, A_PULAR };
@@ -158,7 +178,7 @@ static void tick(uint32_t agora) {
       render_regiao(16, 44, 120, 120, desenhar);
     }
   }
-  if (s.tocando && !s.iniciando && agora - s_ultimoProgresso >= 250) {  // progresso local a cada 250 ms
+  if (s.tocando && !s.iniciando && !s_sel.ativo && agora - s_ultimoProgresso >= 250) {  // progresso local a cada 250 ms
     s_ultimoProgresso = agora;
     {
       Trava t;
@@ -176,7 +196,9 @@ static bool toque(int x, int y, Rect& area, int& acao) {
                {{0, 174, 118, 66}, A_VOLTAR}, {{118, 174, 84, 66}, A_TOCAR},   {{202, 174, 118, 66}, A_PULAR}};
   for (auto& z : ZONAS) {
     if (z.r.contem(x, y)) {
-      if (s.ocupado && z.a >= A_ALEATORIO && z.a != A_LISTA) return false;  // controles travados
+      if (s_sel.ativo && (z.a == A_VOLTAR || z.a == A_PULAR)) return false;
+      if (s.ocupado && !(s_sel.ativo && z.a == A_TOCAR) && z.a >= A_ALEATORIO && z.a != A_LISTA)
+        return false;  // controles travados
       area = z.r;
       acao = z.a;
       return true;
@@ -191,7 +213,14 @@ static void executar(int acao) {
     case A_LISTA: ui_ir(Tela::Inicio); return;
     case A_ALEATORIO: acao_aleatorio(); break;
     case A_VOLTAR: acao_anterior(); break;
-    case A_TOCAR: acao_tocar_pausar(); break;
+    case A_TOCAR:
+      if (s_sel.ativo) {
+        s_sel.ativo = false;
+        acao_tocar_contexto(s_sel.uri, s_sel.nome, s_sel.capa);
+      } else {
+        acao_tocar_pausar();
+      }
+      break;
     case A_PULAR: acao_proxima(); break;
   }
   retratar();

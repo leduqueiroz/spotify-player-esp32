@@ -27,6 +27,10 @@ void acao_anterior();
 void acao_tocar_contexto(const char* uri, const char* nome, const char* capa);
 void acao_aleatorio();
 
+// Início → Player: mostra a playlist/álbum escolhido com o play pronto (só toca ao apertar play).
+void player_selecionar(const char* uri, const char* nome, const char* capa);
+void player_cancelar_selecao();
+
 void fmt_tempo(uint32_t ms, char* out, size_t n);
 
 // Estatística de desenho (para o log de memória).

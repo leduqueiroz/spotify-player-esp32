@@ -34,15 +34,31 @@ void spotify_iniciar() {
   p.begin("spotify", true);
   uint32_t origem = p.getUInt("origem", 0);
   bool doCelular = p.getBool("celular", false);
+  // "Apagar tudo" guarda o hash do token do secrets.h para não voltar a usá-lo.
+  bool esquecido = p.getUInt("esquecido", 0) == hash_texto(SPOTIFY_REFRESH_TOKEN);
   String salvo = p.getString("refresh", "");
   String conta = p.getString("conta", "");
   p.end();
+  if (!doCelular && esquecido) s_refresh[0] = 0;
   if (salvo.length() && (doCelular || origem == hash_texto(SPOTIFY_REFRESH_TOKEN))) {
     strlcpy(s_refresh, salvo.c_str(), sizeof(s_refresh));
     Serial.printf("[spotify] usando refresh token salvo no NVS (%s)\n", doCelular ? "conta do celular" : "secrets.h");
   }
+  if (!s_refresh[0]) Serial.println("[spotify] nenhuma conta: conecte uma pelos ajustes");
   Trava t;
   strlcpy(g_estado.ajustes.conta, conta.c_str(), sizeof(g_estado.ajustes.conta));
+  g_estado.ajustes.semConta = !s_refresh[0];
+}
+
+void spotify_apagar_tudo() {
+  Preferences p;
+  p.begin("spotify", false);
+  p.clear();
+  p.putUInt("esquecido", hash_texto(SPOTIFY_REFRESH_TOKEN));  // o token do secrets.h também deixa de valer
+  p.end();
+  p.begin("wifi", false);
+  p.clear();
+  p.end();
 }
 
 static void salvar_refresh(const char* token, bool doCelular) {
@@ -156,6 +172,7 @@ bool spotify_trocar_conta(const char* codigo, char* nome, size_t n) {
   g_estado.bib.nPlaylists = g_estado.bib.nAlbuns = 0;
   g_estado.bib.versao++;
   strlcpy(g_estado.ajustes.conta, conta, sizeof(g_estado.ajustes.conta));
+  g_estado.ajustes.semConta = false;
   return true;
 }
 
@@ -190,6 +207,7 @@ static void conta_buscar() {
 }
 
 bool spotify_token_garantir() {
+  if (!s_refresh[0]) return false;  // sem conta
   if (s_temToken && (int32_t)(s_expiraEm - millis()) > (int32_t)(5UL * 60 * 1000)) return true;
   bool ok = token_renovar();
   if (ok && !s_contaBuscada) conta_buscar();
