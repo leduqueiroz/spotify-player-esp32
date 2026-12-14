@@ -29,6 +29,10 @@ static uint32_t s_ultimo = 0;
 static uint32_t s_abertaEm = 0;
 static uint32_t s_confirmarAte = 0;  // "Apagar tudo" pede um segundo toque em até 4 s
 static bool s_semConta = false;
+// Fecha sozinha 3 s depois de ficar tudo pronto (Wi-Fi conectado + conta), ou de trocar a conta.
+static bool s_okAntes = false;
+static char s_contaAntes[64] = "";
+static uint32_t s_fecharEm = 0;
 
 static void qr_copiar(esp_qrcode_handle_t q) {
   s_qrLado = min(esp_qrcode_get_size(q), QR_MAX);
@@ -169,6 +173,9 @@ static void entrar() {
   s_abertaEm = millis();
   retratar();
   s_ultimo = millis();
+  s_okAntes = s.wifi && !s_semConta;
+  strlcpy(s_contaAntes, s.conta, sizeof(s_contaAntes));
+  s_fecharEm = 0;
 }
 
 static void tick(uint32_t agora) {
@@ -188,7 +195,17 @@ static void tick(uint32_t agora) {
   confirmavaAntes = confirmando;
   if (v != s.versao || wifi != s.wifi || clientes != s.clientes || mudouConfirmar) {
     retratar();
+    bool ok = s.wifi && !s_semConta;
+    bool contaNova = ok && s.conta[0] && strcmp(s.conta, s_contaAntes) != 0;
+    if ((ok && !s_okAntes) || contaNova) s_fecharEm = agora + 3000;
+    s_okAntes = ok;
+    strlcpy(s_contaAntes, s.conta, sizeof(s_contaAntes));
     render_tela(desenhar);
+  }
+  if (s_fecharEm && (int32_t)(agora - s_fecharEm) >= 0) {
+    s_fecharEm = 0;
+    Trava t;
+    g_estado.ajustes.pedido = false;
   }
   // Fecha sozinha depois de 5 min (a não ser que a placa esteja sem Wi-Fi).
   if (s.wifi && !s.ap && !s_semConta && agora - s_abertaEm > AJUSTES_FECHAR_MS) {
@@ -202,6 +219,7 @@ enum { A_FECHAR, A_APAGAR };
 
 static bool toque(int x, int y, Rect& area, int& acao) {
   s_abertaEm = millis();
+  s_fecharEm = 0;  // mexeu na tela: não fecha sozinha
   if (x < 48 && y < 44) {
     area = {0, 0, 48, 44};
     acao = A_FECHAR;
