@@ -47,6 +47,12 @@ static const Frase FRASES_VEM_CHUVA[] = {
     {"Porra,", "vai chover.", "Recolhe a roupa do varal."},
 };
 
+static const Frase FRASES_PARCIAL[] = {
+    {"Tem sol, tem", "nuvem, caraio.", "Decide aí, São Pedro."},
+    {"Sol tímido", "do caralho.", "Aparece e some. O som não."},
+    {"Solzinho", "meia-bomba.", "Sol vai, sol vem. O som fica."},
+};
+
 static const Frase FRASES_TEMPESTADE[] = {
     {"Vai alagar", "a porra toda.", "Fica em casa e aumenta o som."},
     {"Que temporal", "do caralho.", "Tira tudo da tomada. Menos o som."},

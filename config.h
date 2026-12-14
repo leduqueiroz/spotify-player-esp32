@@ -36,10 +36,12 @@ constexpr uint16_t COR_PRETO = 0x0000;
 #define DESCANSO_MS (120UL * 1000)
 #define PAUSA_LONGA_MS (2UL * 60 * 1000)  // pausado há 2 min: volta ao estado inicial
 #define CLIMA_INTERVALO_MS (5UL * 60 * 1000)
-#define CLIMA_CHUVA_MIN_MM 0.1f   // abaixo disso, código de chuva/trovoada é ignorado
-#define CLIMA_NUVENS_NUBLADO 50   // % de nuvens para tratar como nublado
-#define VEM_CHUVA_JANELA_MIN 60   // "vem chuva": olha a previsão até 1 hora à frente
-#define VEM_CHUVA_MIN_MM 0.1f     // chuva prevista no bloco de 15 min
+// O clima é a votação de 7 modelos do Open-Meteo (ver MODELOS em clima.cpp).
+#define CLIMA_MAIORIA 4           // modelos que precisam concordar para chover
+#define CLIMA_CHUVA_MIN_MM 0.1f   // chuva no bloco de 15 min para um modelo contar como "chovendo"
+#define CLIMA_NUVENS_POUCAS 50    // % de nuvens: abaixo disso, céu limpo
+#define CLIMA_NUVENS_FECHADO 85   // % de nuvens: a partir disso, nublado (à noite ou sem dado de sol)
+#define VEM_CHUVA_JANELA_MIN 30   // "vem chuva": olha a previsão até 30 min à frente
 #define VEM_CHUVA_CHANCE 50       // % mínima de chance de chuva naquela hora
 #define POLL_RAPIDO_MS 3000
 #define POLL_LENTO_MS 10000

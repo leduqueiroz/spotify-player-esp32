@@ -15,9 +15,10 @@ static const Paleta PALETAS[N_CLIMAS] = {
     {0x444963, {0x5A607A, 0x8A90A8, 0x2E3246}, true},  // tempestade
     {0xEAE8E3, {0xE2DFD8, 0xF4F3EF, 0xCFCBC2}, false},  // neblina
     {0xD3DBE4, {0xB4C6DA, 0xE6ECF2, 0x8FA9C6}, false},  // vem chuva
+    {0xEEE3D2, {0xF6CFA0, 0xF3EEE6, 0xD9DCE3}, false},  // parcialmente ensolarado
 };
 
-static const char* NOMES[N_CLIMAS] = {"calor", "frio", "noite", "nublado", "chuva", "tempestade", "neblina", "vem chuva"};
+static const char* NOMES[N_CLIMAS] = {"calor", "frio", "noite", "nublado", "chuva", "tempestade", "neblina", "vem chuva", "parcialmente ensolarado"};
 
 const Paleta& clima_paleta(Clima c) { return PALETAS[(int)c]; }
 const char* clima_nome(Clima c) { return NOMES[(int)c]; }
@@ -29,8 +30,9 @@ Clima clima_classificar(int codigo, float t, bool dia, bool vemChuva, bool& soSo
   if (vemChuva) return Clima::VemChuva;
   if (codigo == 45 || codigo == 48) return Clima::Neblina;
   if ((codigo >= 71 && codigo <= 77) || codigo == 85 || codigo == 86 || t < 15.f) return Clima::Frio;
+  if (codigo == 2 && dia) return Clima::Parcial;  // sol com nuvens, quente ou não
   if (t > 30.f) return Clima::Calor;
-  if (codigo == 2 || codigo == 3) return Clima::Nublado;
+  if (codigo == 3) return Clima::Nublado;
   if (!dia) return Clima::Noite;
   soSol = true;
   return Clima::Calor;
@@ -86,6 +88,7 @@ const Frase& clima_sortear_frase(Clima c, bool soSol) {
       case Clima::Chuva: lista = FRASES_CHUVA; n = N(FRASES_CHUVA); break;
       case Clima::Tempestade: lista = FRASES_TEMPESTADE; n = N(FRASES_TEMPESTADE); break;
       case Clima::VemChuva: lista = FRASES_VEM_CHUVA; n = N(FRASES_VEM_CHUVA); break;
+      case Clima::Parcial: lista = FRASES_PARCIAL; n = N(FRASES_PARCIAL); break;
       default: lista = FRASES_NEBLINA; n = N(FRASES_NEBLINA); break;
     }
   }
@@ -117,64 +120,133 @@ static int minuto_do_dia(const char* iso) {
   return h * 60 + m;
 }
 
+// Modelos que votam. Todos cobrem o interior de SP; 7 é ímpar e não empata.
+static const char* const MODELOS[] = {"best_match",   "ecmwf_ifs025",         "gfs_seamless", "icon_seamless",
+                                      "jma_seamless", "meteofrance_seamless", "ukmo_seamless"};
+#define N_MODELOS (int)(sizeof(MODELOS) / sizeof(MODELOS[0]))
+
+static float mediana(float* v, int n) {
+  for (int i = 1; i < n; i++)
+    for (int j = i; j > 0 && v[j] < v[j - 1]; j--) std::swap(v[j], v[j - 1]);
+  return (n % 2) ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+}
+
 bool clima_atualizar() {
   String url = String("https://api.open-meteo.com/v1/forecast?latitude=") + WEATHER_LAT + "&longitude=" + WEATHER_LON +
-               "&current=temperature_2m,weather_code,is_day,precipitation,cloud_cover"
-               "&minutely_15=precipitation&forecast_minutely_15=6&hourly=precipitation_probability&forecast_hours=3"
-               "&timezone=America%2FSao_Paulo";
+               "&current=is_day"
+               "&minutely_15=temperature_2m,precipitation,cloud_cover,sunshine_duration,weather_code"
+               "&past_minutely_15=1&forecast_minutely_15=4"
+               "&hourly=precipitation_probability&forecast_hours=2&models=";
+  for (int k = 0; k < N_MODELOS; k++) {
+    if (k) url += ',';
+    url += MODELOS[k];
+  }
+  url += "&timezone=America%2FSao_Paulo";
+
+  static const char* const VARS[] = {"temperature_2m", "precipitation", "cloud_cover", "sunshine_duration",
+                                     "weather_code"};
+  char chave[48];
   JsonDocument filtro;
-  filtro["current"]["temperature_2m"] = true;
-  filtro["current"]["weather_code"] = true;
-  filtro["current"]["is_day"] = true;
-  filtro["current"]["precipitation"] = true;
-  filtro["current"]["cloud_cover"] = true;
   filtro["current"]["time"] = true;
+  filtro["current"]["is_day"] = true;
   filtro["minutely_15"]["time"] = true;
-  filtro["minutely_15"]["precipitation"] = true;
   filtro["hourly"]["time"] = true;
-  filtro["hourly"]["precipitation_probability"] = true;
+  for (int k = 0; k < N_MODELOS; k++) {
+    for (const char* v : VARS) {
+      snprintf(chave, sizeof(chave), "%s_%s", v, MODELOS[k]);
+      filtro["minutely_15"][chave] = true;
+    }
+    snprintf(chave, sizeof(chave), "precipitation_probability_%s", MODELOS[k]);
+    filtro["hourly"][chave] = true;
+  }
+
   bool ok = false;
-  float temp = 0;
-  int codigo = 0;
+  float temp = 0, nuvens = 0, sol = -1;  // sol: fração do bloco com sol (0-1); -1 = sem dado
+  int nModelos = 0, nChuva = 0, nTempest = 0, nNeblina = 0;
   bool dia = true;
-  float chuva = 0;
-  int nuvens = 0;
   int chuvaEm = -1, chance = 0;
   int http = https("GET", url.c_str(), ca_meteo(), nullptr, nullptr, nullptr, [&](Stream& s, int) {
     JsonDocument doc;
     if (deserializeJson(doc, s, DeserializationOption::Filter(filtro))) return;
-    JsonObject c = doc["current"];
-    if (c["temperature_2m"].isNull() || c["weather_code"].isNull()) return;
-    temp = c["temperature_2m"];
-    codigo = c["weather_code"];
-    dia = (c["is_day"] | 1) != 0;
-    chuva = c["precipitation"] | 0.0f;
-    nuvens = c["cloud_cover"] | 0;
-    // Próxima chuva: primeiro bloco de 15 min, dentro da janela, com chuva e chance suficientes.
-    // O valor de um bloco é a chuva dos 15 min que terminam no horário dele.
-    int agoraMin = minuto_do_dia(c["time"] | "");
-    JsonArray mt = doc["minutely_15"]["time"], mp = doc["minutely_15"]["precipitation"];
-    JsonArray ht = doc["hourly"]["time"], hp = doc["hourly"]["precipitation_probability"];
-    for (size_t i = 0; agoraMin >= 0 && i < mt.size() && i < mp.size(); i++) {
-      const char* quando = mt[i] | "";
-      int fim = minuto_do_dia(quando);
-      if (fim < 0) continue;
-      int em = fim - 15 - agoraMin;
-      if (em < -15) em += 24 * 60;  // virou o dia
-      if (em > VEM_CHUVA_JANELA_MIN) break;
-      if ((mp[i] | 0.0f) < VEM_CHUVA_MIN_MM) continue;
-      int horaBloco = (fim - 15 + 24 * 60) % (24 * 60) / 60;
-      int pct = 0;  // chance da hora em que o bloco começa
-      for (size_t j = 0; j < ht.size() && j < hp.size(); j++) {
-        if (minuto_do_dia(ht[j] | "") / 60 == horaBloco) {
-          pct = hp[j] | 0;
+    dia = (doc["current"]["is_day"] | 1) != 0;
+    int agoraMin = minuto_do_dia(doc["current"]["time"] | "");
+    JsonObject m = doc["minutely_15"];
+    JsonArray mt = m["time"];
+    // Bloco de agora: o que termina no horário de "current". Chuva e sol de um
+    // bloco são dos 15 min que terminam no horário dele.
+    int agora = -1;
+    for (size_t i = 0; i < mt.size(); i++)
+      if (minuto_do_dia(mt[i] | "") == agoraMin) agora = (int)i;
+    if (agora < 0) return;
+    auto valor = [&](const char* var, int k, int i, float& out) {
+      snprintf(chave, sizeof(chave), "%s_%s", var, MODELOS[k]);
+      JsonVariant v = m[chave][i];
+      if (v.isNull()) return false;
+      out = v.as<float>();
+      return true;
+    };
+    // Quantos modelos veem chuva no bloco i.
+    auto chovendo = [&](int i) {
+      int n = 0;
+      float mm;
+      for (int k = 0; k < N_MODELOS; k++)
+        if (valor("precipitation", k, i, mm) && mm >= CLIMA_CHUVA_MIN_MM) n++;
+      return n;
+    };
+
+    float temps[N_MODELOS], nuv[N_MODELOS], sols[N_MODELOS];
+    int nt = 0, nn = 0, ns = 0;
+    for (int k = 0; k < N_MODELOS; k++) {
+      float v;
+      if (valor("temperature_2m", k, agora, v)) temps[nt++] = v;
+      if (valor("cloud_cover", k, agora, v)) nuv[nn++] = v;
+      if (valor("sunshine_duration", k, agora, v)) sols[ns++] = v / 900.f;
+      float mm, cod;
+      bool molhado = valor("precipitation", k, agora, mm) && mm >= CLIMA_CHUVA_MIN_MM;
+      if (molhado) nChuva++;
+      if (valor("weather_code", k, agora, cod)) {
+        if (molhado && cod >= 95) nTempest++;
+        if (cod == 45 || cod == 48) nNeblina++;
+      }
+    }
+    if (nt == 0) return;
+    nModelos = nt;
+    temp = mediana(temps, nt);
+    nuvens = nn ? mediana(nuv, nn) : 0;
+    sol = ns ? mediana(sols, ns) : -1;
+
+    // Vem chuva: primeiro bloco dos próximos 30 min em que a maioria vê chuva,
+    // com chance média (dos modelos que mandam) suficiente naquela hora.
+    if (nChuva < CLIMA_MAIORIA) {
+      JsonObject h = doc["hourly"];
+      JsonArray ht = h["time"];
+      for (size_t i = agora + 1; i < mt.size(); i++) {
+        int fim = minuto_do_dia(mt[i] | "");
+        if (fim < 0) continue;
+        int em = fim - 15 - agoraMin;
+        if (em < -15) em += 24 * 60;  // virou o dia
+        if (em > VEM_CHUVA_JANELA_MIN) break;
+        if (chovendo((int)i) < CLIMA_MAIORIA) continue;
+        int horaBloco = (fim - 15 + 24 * 60) % (24 * 60) / 60;
+        int soma = 0, n = 0;
+        for (size_t j = 0; j < ht.size(); j++) {
+          if (minuto_do_dia(ht[j] | "") / 60 != horaBloco) continue;
+          for (int k = 0; k < N_MODELOS; k++) {
+            snprintf(chave, sizeof(chave), "precipitation_probability_%s", MODELOS[k]);
+            JsonVariant p = h[chave][j];
+            if (!p.isNull()) {
+              soma += p.as<int>();
+              n++;
+            }
+          }
           break;
         }
+        int pct = n ? soma / n : 0;
+        if (pct < VEM_CHUVA_CHANCE) continue;
+        chuvaEm = em < 0 ? 0 : em;
+        chance = pct;
+        break;
       }
-      if (pct < VEM_CHUVA_CHANCE) continue;
-      chuvaEm = em < 0 ? 0 : em;
-      chance = pct;
-      break;
     }
     ok = true;
   });
@@ -182,11 +254,20 @@ bool clima_atualizar() {
     Serial.printf("[clima] falhou: HTTP %d\n", http);
     return false;
   }
-  // O código vem do modelo e marca trovoada só pelo risco. Sem chuva de
-  // verdade nos últimos 15 min, decide pelas nuvens.
-  int codigoApi = codigo;
-  bool molhado = (codigo >= 51 && codigo <= 67) || (codigo >= 80 && codigo <= 82) || (codigo >= 95 && codigo <= 99);
-  if (molhado && chuva < CLIMA_CHUVA_MIN_MM) codigo = nuvens >= CLIMA_NUVENS_NUBLADO ? 3 : 1;
+
+  // Código final a partir da votação.
+  int codigo;
+  if (nChuva >= CLIMA_MAIORIA) codigo = (nTempest * 2 >= nChuva) ? 95 : 61;
+  else if (nNeblina >= CLIMA_MAIORIA) codigo = 45;
+  else if (clima_eh_dia(dia) && sol >= 0) {
+    // De dia vale o sol: nuvem alta e fina conta como nuvem, mas o sol passa.
+    if (sol >= 2.f / 3) codigo = nuvens < CLIMA_NUVENS_POUCAS ? 1 : 2;
+    else if (sol >= 1.f / 3) codigo = 2;
+    else codigo = nuvens < CLIMA_NUVENS_POUCAS ? 1 : 3;  // fim de tarde: sol baixo mas céu limpo
+  } else {
+    codigo = nuvens >= CLIMA_NUVENS_FECHADO ? 3 : (nuvens >= CLIMA_NUVENS_POUCAS ? 2 : 1);
+  }
+
   bool soSol;
   Clima tipo = clima_classificar(codigo, temp, clima_eh_dia(dia), chuvaEm >= 0, soSol);
   {
@@ -203,8 +284,9 @@ bool clima_atualizar() {
     e.consultaMs = millis();
     e.versao++;
   }
-  Serial.printf("[clima] %.1f°, código %d (api %d), chuva %.2f mm, nuvens %d%%, próxima chuva %d min (%d%%), %s -> %s%s\n",
-                temp, codigo, codigoApi, chuva, nuvens, chuvaEm, chance, dia ? "dia" : "noite", clima_nome(tipo),
-                soSol ? " (só sol)" : "");
+  Serial.printf("[clima] %d modelos: %.1f°, nuvens %.0f%%, sol %.0f%%, chuva %d/%d, trovoada %d, próxima chuva %d min "
+                "(%d%%), %s -> código %d, %s%s\n",
+                nModelos, temp, nuvens, sol * 100, nChuva, N_MODELOS, nTempest, chuvaEm, chance, dia ? "dia" : "noite",
+                codigo, clima_nome(tipo), soSol ? " (só sol)" : "");
   return true;
 }

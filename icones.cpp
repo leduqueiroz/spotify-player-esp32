@@ -179,6 +179,25 @@ void icone_clima(Canvas& c, Clima tipo, float cx, float cy, uint16_t cor, uint32
       }
       break;
     }
+    case Clima::Parcial: {  // sol girando atrás de uma nuvem que balança
+      float rot = fmodf(t / 16.f, 1.f) * PI2;
+      float sx = cx + 7, sy = cy - 7;
+      Seg raios[8];
+      for (int i = 0; i < 8; i++) {
+        float ang = rot + i * PI2 / 8;
+        float ca = cosf(ang), sa = sinf(ang);
+        raios[i] = {sx + ca * 11.f, sy + sa * 11.f, sx + ca * 15.f, sy + sa * 15.f};
+      }
+      float dx = 1.5f * sinf(t * PI2 / 4.f);
+      float fx = cx - 4 + dx, fy = cy + 6;
+      sdf_pintar(c, bx0, by0, bx1, by1, cor, 255, [&](float px, float py) {
+        float dF = sd_nuvem(px, py, fx, fy, 0.9f);
+        float dS = fabsf(sd_disco(px, py, sx, sy, 7)) - 1.f;
+        for (int i = 0; i < 8; i++) dS = fminf(dS, sd_segmento(px, py, raios[i].ax, raios[i].ay, raios[i].bx, raios[i].by) - 1.f);
+        return fminf(fabsf(dF) - 1.f, fmaxf(dS, 2.5f - dF));  // sol escondido atrás da nuvem
+      });
+      break;
+    }
     case Clima::VemChuva: {  // nuvem balançando e uma gota só, caindo devagar a cada 2,5 s
       float dx = 1.5f * sinf(t * PI2 / 4.f);
       float ny = cy - 7;
