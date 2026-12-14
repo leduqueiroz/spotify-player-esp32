@@ -19,6 +19,7 @@ static struct {
   bool soSol;
   int chuvaEm;  // minutos para a chuva prevista; -1 = nenhuma
   int chuvaChance;
+  int chuvaKm;
   int temperatura;
   bool descanso;
   bool tocando;
@@ -48,6 +49,7 @@ static void retratar() {
     bool soSol = false;
     s.chuvaEm = clima_chuva_em_min(c, agora);
     s.chuvaChance = c.chuvaChance;
+    s.chuvaKm = c.chuvaKm;
     s.tipo = c.valido ? clima_classificar(c.codigo, c.temperatura, clima_eh_dia(c.dia), s.chuvaEm >= 0, soSol)
                       : Clima::Nublado;
     s.soSol = soSol;
@@ -159,6 +161,11 @@ static void hhmm(char* out, size_t n) {
 static const char* legenda() {
   static char buf[64];
   if (s.tipo != Clima::VemChuva || s.chuvaEm < 0) return s_frase->legenda;
+  if (s.chuvaKm >= 0) {  // pelo radar
+    if (s.chuvaKm <= 2) snprintf(buf, sizeof(buf), "Tem chuva aqui do lado.");
+    else snprintf(buf, sizeof(buf), "Tem chuva a uns %d km daqui.", s.chuvaKm);
+    return buf;
+  }
   int min = (s.chuvaEm + 2) / 5 * 5;  // de 5 em 5 min
   if (min < 5) snprintf(buf, sizeof(buf), "Chuva a qualquer momento, %d%% de chance.", s.chuvaChance);
   else snprintf(buf, sizeof(buf), "Chuva em uns %d min, %d%% de chance.", min, s.chuvaChance);

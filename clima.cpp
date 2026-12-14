@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <esp_random.h>
 
+#include "radar.h"
 #include "rede.h"
 #include "secrets.h"
 
@@ -120,9 +121,10 @@ static int minuto_do_dia(const char* iso) {
   return h * 60 + m;
 }
 
-// Modelos que votam. Todos cobrem o interior de SP; 7 é ímpar e não empata.
-static const char* const MODELOS[] = {"best_match",   "ecmwf_ifs025",         "gfs_seamless", "icon_seamless",
-                                      "jma_seamless", "meteofrance_seamless", "ukmo_seamless"};
+// Modelos que votam. Todos cobrem o interior de SP. O UKMO saiu: previa trovoada o dia todo.
+// Com 6, a maioria é 4 (CLIMA_MAIORIA); 3 a 3 não decide.
+static const char* const MODELOS[] = {"best_match",   "ecmwf_ifs025",        "gfs_seamless",
+                                      "icon_seamless", "jma_seamless", "meteofrance_seamless"};
 #define N_MODELOS (int)(sizeof(MODELOS) / sizeof(MODELOS[0]))
 
 static float mediana(float* v, int n) {
@@ -202,10 +204,14 @@ bool clima_atualizar() {
       if (valor("cloud_cover", k, agora, v)) nuv[nn++] = v;
       if (valor("sunshine_duration", k, agora, v)) sols[ns++] = v / 900.f;
       float mm, cod;
-      bool molhado = valor("precipitation", k, agora, mm) && mm >= CLIMA_CHUVA_MIN_MM;
+      // Um modelo conta como "chovendo" se prevê garoa, chuva ou trovoada
+      // (código >= 51), mesmo com pouca água, ou se passa do mínimo em mm.
+      bool temCod = valor("weather_code", k, agora, cod);
+      bool molhado = (temCod && cod >= 51) ||
+                     (valor("precipitation", k, agora, mm) && mm >= CLIMA_CHUVA_MIN_MM);
       if (molhado) nChuva++;
-      if (valor("weather_code", k, agora, cod)) {
-        if (molhado && cod >= 95) nTempest++;
+      if (temCod) {
+        if (cod >= 95) nTempest++;
         if (cod == 45 || cod == 48) nNeblina++;
       }
     }
@@ -255,9 +261,32 @@ bool clima_atualizar() {
     return false;
   }
 
-  // Código final a partir da votação.
+  // Radar: a cada 1 h; a cada 10 min se algum modelo vê garoa/chuva ou o radar viu chuva por perto.
+  static Radar radar = {};
+  static uint32_t radarMs = 0;
+  static bool radarJa = false;
+  bool radarPerto = radar_recente(radar) && (radar.dbzCasa >= RADAR_CHUVA_DBZ || radar.kmChuva >= 0);
+  uint32_t intervalo = (nChuva >= 1 || chuvaEm >= 0 || radarPerto) ? RADAR_RAPIDO_MS : RADAR_LENTO_MS;
+  if (!radarJa || millis() - radarMs >= intervalo - 30000) {  // folga: o clima roda a cada 5 min
+    radar_ler(radar);
+    radarMs = millis();
+    radarJa = true;
+  }
+  bool radarOk = radar_recente(radar);
+
+  // Chovendo: pelo radar quando ele é recente; sem radar, pela maioria dos modelos.
+  bool chovendo = radarOk ? radar.dbzCasa >= RADAR_CHUVA_DBZ : nChuva >= CLIMA_MAIORIA;
+  int chuvaKm = -1;
+  if (radarOk && !chovendo && radar.kmChuva >= 0) {  // chuva no radar por perto: vem chuva
+    chuvaKm = radar.kmChuva;
+    chuvaEm = RADAR_VEM_MIN;
+    chance = 0;
+  }
+
+  // Código final.
   int codigo;
-  if (nChuva >= CLIMA_MAIORIA) codigo = (nTempest * 2 >= nChuva) ? 95 : 61;
+  if (chovendo)  // trovoada se algum modelo vê trovão ou o radar vê chuva forte
+    codigo = (nTempest >= 1 || (radarOk && radar.dbzCasa >= RADAR_TEMPESTADE_DBZ)) ? 95 : 61;
   else if (nNeblina >= CLIMA_MAIORIA) codigo = 45;
   else if (clima_eh_dia(dia) && sol >= 0) {
     // De dia vale o sol: nuvem alta e fina conta como nuvem, mas o sol passa.
@@ -281,12 +310,13 @@ bool clima_atualizar() {
     e.soSol = soSol;
     e.chuvaEmMin = chuvaEm;
     e.chuvaChance = chance;
+    e.chuvaKm = chuvaKm;
     e.consultaMs = millis();
     e.versao++;
   }
   Serial.printf("[clima] %d modelos: %.1f°, nuvens %.0f%%, sol %.0f%%, chuva %d/%d, trovoada %d, próxima chuva %d min "
-                "(%d%%), %s -> código %d, %s%s\n",
-                nModelos, temp, nuvens, sol * 100, nChuva, N_MODELOS, nTempest, chuvaEm, chance, dia ? "dia" : "noite",
-                codigo, clima_nome(tipo), soSol ? " (só sol)" : "");
+                "(%d%%), radar %s %d dBZ %d km, %s -> código %d, %s%s\n",
+                nModelos, temp, nuvens, sol * 100, nChuva, N_MODELOS, nTempest, chuvaEm, chance,
+                radarOk ? "ok" : "velho", radar.dbzCasa, radar.kmChuva, dia ? "dia" : "noite", codigo, clima_nome(tipo), soSol ? " (só sol)" : "");
   return true;
 }

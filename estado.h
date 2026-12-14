@@ -15,6 +15,7 @@ struct ClimaEstado {
   bool soSol;  // céu limpo de dia: calor, mas só com a frase "Que sol / do cacete."
   int16_t chuvaEmMin;  // chuva prevista daqui a N min (na hora da consulta); -1 = nenhuma
   uint8_t chuvaChance;  // % de chance de chuva nessa hora
+  int16_t chuvaKm;      // chuva vista no radar a N km (vem chuva pelo radar); -1 = não
   uint32_t consultaMs;  // millis() da consulta
   uint32_t versao;
 };

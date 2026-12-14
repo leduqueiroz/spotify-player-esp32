@@ -36,13 +36,24 @@ constexpr uint16_t COR_PRETO = 0x0000;
 #define DESCANSO_MS (120UL * 1000)
 #define PAUSA_LONGA_MS (2UL * 60 * 1000)  // pausado há 2 min: volta ao estado inicial
 #define CLIMA_INTERVALO_MS (5UL * 60 * 1000)
-// O clima é a votação de 7 modelos do Open-Meteo (ver MODELOS em clima.cpp).
+// O clima é a votação de 6 modelos do Open-Meteo (ver MODELOS em clima.cpp).
 #define CLIMA_MAIORIA 4           // modelos que precisam concordar para chover
 #define CLIMA_CHUVA_MIN_MM 0.1f   // chuva no bloco de 15 min para um modelo contar como "chovendo"
 #define CLIMA_NUVENS_POUCAS 50    // % de nuvens: abaixo disso, céu limpo
 #define CLIMA_NUVENS_FECHADO 85   // % de nuvens: a partir disso, nublado (à noite ou sem dado de sol)
 #define VEM_CHUVA_JANELA_MIN 30   // "vem chuva": olha a previsão até 30 min à frente
 #define VEM_CHUVA_CHANCE 50       // % mínima de chance de chuva naquela hora
+// Radar do RainViewer: confirma a chuva de verdade. Consulta a cada 1 h e, quando algum
+// modelo vê garoa/chuva ou o radar vê chuva por perto, a cada 10 min.
+#define RADAR_LENTO_MS (60UL * 60 * 1000)
+#define RADAR_RAPIDO_MS (10UL * 60 * 1000)
+#define RADAR_VALIDADE_S (25 * 60)  // quadro mais velho que isso não vale: volta aos modelos
+#define RADAR_CHUVA_DBZ 15          // a partir daqui é chuva (cor opaca no radar)
+#define RADAR_TEMPESTADE_DBZ 45     // chuva forte (vermelho): tempestade mesmo sem trovão nos modelos
+#define RADAR_RAIO_PX 15            // olha a chuva até ~17 km da casa
+#define RADAR_KM_POR_PX 1.13f       // zoom 7 na latitude de SP
+#define RADAR_VEM_MIN 20            // chuva por perto vale como "vem chuva" por mais 20 min
+#define RADAR_PNG_MAX 49152
 #define POLL_RAPIDO_MS 3000
 #define POLL_LENTO_MS 10000
 #define BIBLIOTECA_VALIDADE_MS (5UL * 60 * 1000)
