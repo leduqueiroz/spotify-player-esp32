@@ -7,6 +7,13 @@
 
 static SPIClass s_spi(VSPI);
 static XPT2046_Touchscreen s_ts(TOUCH_CS, TOUCH_IRQ);
+static bool s_pressionado = false;
+static uint32_t s_desde = 0;
+
+bool toque_ativo(uint32_t& desde) {
+  desde = s_desde;
+  return s_pressionado;
+}
 
 void toque_iniciar() {
   s_spi.begin(TOUCH_CLK, TOUCH_MISO, TOUCH_MOSI, TOUCH_CS);
@@ -18,7 +25,6 @@ void toque_iniciar() {
 bool toque_novo(int& x, int& y) {
   static uint32_t ultimaLeitura = 0;
   static uint8_t comToque = 0, semToque = 0;
-  static bool pressionado = false;
   static int32_t somaX = 0, somaY = 0;
 
   uint32_t agora = millis();
@@ -34,12 +40,13 @@ bool toque_novo(int& x, int& y) {
 
   if (tocando) {
     semToque = 0;
-    if (pressionado) return false;
+    if (s_pressionado) return false;
     if (comToque == 0) somaX = somaY = 0;
     somaX += p.x;
     somaY += p.y;
     if (++comToque >= 2) {
-      pressionado = true;
+      s_pressionado = true;
+      s_desde = agora;
       int rx = somaX / comToque, ry = somaY / comToque;
       x = constrain(map(rx, TOUCH_X_MIN, TOUCH_X_MAX, 0, TELA_W - 1), 0, TELA_W - 1);
       y = constrain(map(ry, TOUCH_Y_MIN, TOUCH_Y_MAX, 0, TELA_H - 1), 0, TELA_H - 1);
@@ -47,7 +54,7 @@ bool toque_novo(int& x, int& y) {
     }
   } else {
     comToque = 0;
-    if (pressionado && ++semToque >= 3) pressionado = false;
+    if (s_pressionado && ++semToque >= 3) s_pressionado = false;
   }
   return false;
 }

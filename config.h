@@ -55,6 +55,18 @@ constexpr uint16_t COR_PRETO = 0x0000;
 
 // ---------- Cache de capas (LittleFS, partição "No OTA" de 1,875 MB) ----------
 #define CACHE_MAX_BYTES (1600UL * 1024)
+// Ajustes pelo celular
+#define AP_NOME "Spotify-CYD"
+#define AP_SEM_WIFI_MS 30000            // sem Wi-Fi por 30 s: liga a rede própria
+#define AJUSTES_SEGURAR_MS 3000         // segurar o dedo 3 s em qualquer tela abre os ajustes
+#define AJUSTES_FECHAR_MS (5UL * 60 * 1000)
+// Página (GitHub Pages) para onde o Spotify volta depois do login; ela repassa o código à placa.
+// Precisa estar cadastrada em "Redirect URIs" no painel do app do Spotify.
+#define SPOTIFY_REDIRECT_PAGINA "https://leduqueiroz.github.io/spotify-player-esp32/callback.html"
+#define SPOTIFY_ESCOPOS                                                                          \
+  "user-read-playback-state user-modify-playback-state user-read-currently-playing "           \
+  "user-read-recently-played playlist-read-private playlist-read-collaborative user-library-read"
+
 #define CACHE_DIR "/c"
 
 // ---------- Horário ----------

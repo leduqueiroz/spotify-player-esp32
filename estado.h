@@ -71,8 +71,22 @@ struct RedeEstado {
   bool pronto;  // Wi-Fi, hora e primeira carga feitos
 };
 
+// Tela de ajustes: Wi-Fi e conta do Spotify pelo celular.
+struct AjustesEstado {
+  volatile bool pedido;  // a interface abriu a tela de ajustes (liga a página na rede da casa)
+  bool ap;               // rede própria "Spotify-CYD" ligada (sem Wi-Fi configurado ou alcançável)
+  bool servidor;         // página no ar
+  char ip[16];
+  char chave[10];        // vai no link do QR: só quem lê a tela abre a página
+  char apSenha[12];
+  char conta[64];        // nome da conta do Spotify em uso
+  char msg[80];          // último aviso (ex.: "Conta trocada")
+  uint32_t versao;
+};
+
 struct Estado {
   volatile bool pollRapido;  // a interface pede consulta do player a cada 3 s
+  AjustesEstado ajustes;
   RedeEstado rede;
   ClimaEstado clima;
   PlayerEstado player;

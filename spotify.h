@@ -6,6 +6,9 @@
 #include "estado.h"
 
 void spotify_iniciar();  // lê o refresh token (NVS ou secrets.h)
+// Login pelo celular: troca o código devolvido pelo Spotify por tokens e passa a usar a conta.
+// Devolve o nome da conta em "nome" (ou o erro).
+bool spotify_trocar_conta(const char* codigo, char* nome, size_t n);
 bool spotify_token_garantir();
 int spotify_poll();  // código HTTP, ou < 0 se falhou
 void spotify_comando(const Comando& c);

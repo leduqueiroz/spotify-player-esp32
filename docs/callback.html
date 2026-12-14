@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Spotify CYD: voltando para a placa</title>
+<style>
+  body{font-family:-apple-system,system-ui,sans-serif;background:#151515;color:#fff;margin:0;padding:24px;max-width:440px}
+  h1{font-size:22px}p{color:#bbb;line-height:1.4}
+  a.b{display:block;text-align:center;background:#1ed760;color:#000;border-radius:24px;padding:14px;
+      font-size:16px;font-weight:600;text-decoration:none;margin-top:16px}
+  .erro{color:#ff6b6b}
+</style>
+</head>
+<body>
+<h1 id="titulo">Voltando para a placa…</h1>
+<p id="texto">O celular precisa estar no mesmo Wi-Fi da placa.</p>
+<a class="b" id="botao" href="#" hidden>Continuar</a>
+<script>
+// Esta página só repassa o resultado do login do Spotify para a placa, na rede local.
+// Ela não guarda nada: o código de autorização vale uma vez, por poucos minutos, e só
+// serve junto com o Client Secret, que fica na placa.
+(function () {
+  var q = new URLSearchParams(location.search);
+  var state = q.get("state") || "";
+  // state = "<IP da placa>~<código aleatório>"
+  var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})~([a-z0-9]{4,16})$/.exec(state);
+  var ip = m && m.slice(1, 5).map(Number);
+  var privado = ip && ip.every(function (n) { return n <= 255; }) &&
+    (ip[0] === 10 || (ip[0] === 192 && ip[1] === 168) || (ip[0] === 172 && ip[1] >= 16 && ip[1] <= 31));
+  if (!privado) {
+    document.getElementById("titulo").textContent = "Link inválido";
+    document.getElementById("titulo").className = "erro";
+    document.getElementById("texto").textContent = "Comece de novo pelo QR code na tela da placa.";
+    return;
+  }
+  var destino = "http://" + ip.join(".") + "/spotify?state=" + encodeURIComponent(state);
+  if (q.get("code")) destino += "&code=" + encodeURIComponent(q.get("code"));
+  if (q.get("error")) destino += "&error=" + encodeURIComponent(q.get("error"));
+  history.replaceState(null, "", location.pathname);  // tira o código da barra de endereço
+  var b = document.getElementById("botao");
+  b.href = destino;
+  b.hidden = false;
+  location.replace(destino);
+})();
+</script>
+</body>
+</html>

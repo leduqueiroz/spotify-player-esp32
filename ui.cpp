@@ -21,6 +21,7 @@ static const TelaFuncs* funcs(Tela t) {
   switch (t) {
     case Tela::Inicio: return &TELA_INICIO;
     case Tela::Player: return &TELA_PLAYER;
+    case Tela::Ajustes: return &TELA_AJUSTES;
     default: return &TELA_CLIMA;
   }
 }
@@ -74,7 +75,23 @@ void ui_loop() {
     }
   }
 
-  if (s_pendente && (int32_t)(agora - s_pendEm) >= 0) {
+  // Segurar o dedo 3 s em qualquer tela abre os ajustes (Wi-Fi e conta do Spotify).
+  uint32_t desde;
+  bool segurando = toque_ativo(desde);
+  if (segurando && s_tela != Tela::Ajustes && agora - desde >= AJUSTES_SEGURAR_MS) {
+    Serial.println("[ui] toque longo: ajustes");
+    ui_ir(Tela::Ajustes);
+    return;
+  }
+
+  // Sem Wi-Fi e com a rede própria ligada: mostra os ajustes (uma vez por vez que ela liga).
+  static bool apVisto = false;
+  bool ap = g_estado.ajustes.ap && !g_estado.rede.wifi;
+  if (ap && !apVisto && s_tela != Tela::Ajustes) ui_ir(Tela::Ajustes);
+  apVisto = ap;
+
+  // A ação acontece depois do realce e com o dedo já fora da tela (toque longo não dispara ação).
+  if (s_pendente && !segurando && (int32_t)(agora - s_pendEm) >= 0) {
     s_pendente = false;
     realce_limpar();
     Tela antes = s_tela;
@@ -82,7 +99,7 @@ void ui_loop() {
     if (s_tela == antes) render_regiao(s_pendArea.x, s_pendArea.y, s_pendArea.w, s_pendArea.h, s_f->desenhar);
   }
 
-  if (s_tela != Tela::Clima && agora - s_ultimoToque > DESCANSO_MS) {
+  if (s_tela != Tela::Clima && s_tela != Tela::Ajustes && agora - s_ultimoToque > DESCANSO_MS) {
     Serial.println("[ui] 120 s sem toque: tela de clima");
     ui_ir(Tela::Clima);
   }

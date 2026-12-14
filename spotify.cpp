@@ -29,15 +29,29 @@ void spotify_iniciar() {
   strlcpy(s_refresh, SPOTIFY_REFRESH_TOKEN, sizeof(s_refresh));
   // Um refresh token novo devolvido pelo Spotify fica no NVS. Ele só vale enquanto o
   // secrets.h não mudar (se você gerar outro token, o do secrets.h volta a valer).
+  // Uma conta conectada pelo celular (QR) vale sempre, até outro login pelo celular.
   Preferences p;
   p.begin("spotify", true);
   uint32_t origem = p.getUInt("origem", 0);
+  bool doCelular = p.getBool("celular", false);
   String salvo = p.getString("refresh", "");
+  String conta = p.getString("conta", "");
   p.end();
-  if (salvo.length() && origem == hash_texto(SPOTIFY_REFRESH_TOKEN)) {
+  if (salvo.length() && (doCelular || origem == hash_texto(SPOTIFY_REFRESH_TOKEN))) {
     strlcpy(s_refresh, salvo.c_str(), sizeof(s_refresh));
-    Serial.println("[spotify] usando refresh token salvo no NVS");
+    Serial.printf("[spotify] usando refresh token salvo no NVS (%s)\n", doCelular ? "conta do celular" : "secrets.h");
   }
+  Trava t;
+  strlcpy(g_estado.ajustes.conta, conta.c_str(), sizeof(g_estado.ajustes.conta));
+}
+
+static void salvar_refresh(const char* token, bool doCelular) {
+  Preferences p;
+  p.begin("spotify", false);
+  p.putString("refresh", token);
+  if (doCelular) p.putBool("celular", true);
+  else p.putUInt("origem", hash_texto(SPOTIFY_REFRESH_TOKEN));
+  p.end();
 }
 
 static void url_codificar(const char* in, String& out) {
@@ -72,10 +86,10 @@ static bool token_renovar() {
                        if (novo && strcmp(novo, s_refresh) != 0) {
                          strlcpy(s_refresh, novo, sizeof(s_refresh));
                          Preferences p;
-                         p.begin("spotify", false);
-                         p.putString("refresh", novo);
-                         p.putUInt("origem", hash_texto(SPOTIFY_REFRESH_TOKEN));
+                         p.begin("spotify", true);
+                         bool doCelular = p.getBool("celular", false);
                          p.end();
+                         salvar_refresh(novo, doCelular);
                          Serial.println("[spotify] refresh token novo salvo no NVS");
                        }
                        ok = true;
@@ -83,6 +97,66 @@ static bool token_renovar() {
   s_temToken = ok;
   Serial.printf("[spotify] renovação do token: HTTP %d %s\n", codigo, ok ? "ok" : "FALHOU");
   return ok;
+}
+
+bool spotify_trocar_conta(const char* codigo, char* nome, size_t n) {
+  String corpo = "grant_type=authorization_code&code=";
+  url_codificar(codigo, corpo);
+  corpo += "&redirect_uri=";
+  url_codificar(SPOTIFY_REDIRECT_PAGINA, corpo);
+  String basic = "Basic " + base64::encode(String(SPOTIFY_CLIENT_ID) + ":" + SPOTIFY_CLIENT_SECRET);
+  char refresh[sizeof(s_refresh)] = "";
+  char erro[64] = "";
+  int codigoHttp = https("POST", "https://accounts.spotify.com/api/token", ca_accounts(), basic.c_str(), corpo.c_str(),
+                         "application/x-www-form-urlencoded", [&](Stream& s, int) {
+                           JsonDocument doc;
+                           if (deserializeJson(doc, s)) return;
+                           const char* acc = doc["access_token"];
+                           const char* ref = doc["refresh_token"];
+                           if (!acc || !ref) return;
+                           snprintf(s_auth, sizeof(s_auth), "Bearer %s", acc);
+                           s_expiraEm = millis() + (uint32_t)(doc["expires_in"] | 3600) * 1000UL;
+                           strlcpy(refresh, ref, sizeof(refresh));
+                         });
+  Serial.printf("[spotify] login pelo celular: HTTP %d\n", codigoHttp);
+  if (!refresh[0]) {
+    snprintf(erro, sizeof(erro), "O Spotify recusou o login (HTTP %d).", codigoHttp);
+    strlcpy(nome, erro, n);
+    return false;
+  }
+  strlcpy(s_refresh, refresh, sizeof(s_refresh));
+  s_temToken = true;
+  salvar_refresh(refresh, true);
+
+  // Nome da conta, para mostrar na tela.
+  char conta[64] = "";
+  api_spotify("GET", "/v1/me", s_auth, nullptr, [&](Stream& s, int) {
+    JsonDocument filtro;
+    filtro["display_name"] = true;
+    filtro["id"] = true;
+    JsonDocument doc;
+    if (deserializeJson(doc, s, DeserializationOption::Filter(filtro))) return;
+    const char* d = doc["display_name"] | (const char*)doc["id"];
+    if (d) strlcpy(conta, d, sizeof(conta));
+  });
+  if (!conta[0]) strlcpy(conta, "conta nova", sizeof(conta));
+  Preferences p;
+  p.begin("spotify", false);
+  p.putString("conta", conta);
+  p.end();
+  strlcpy(nome, conta, n);
+
+  // Começa do zero com a conta nova.
+  Trava t;
+  g_estado.player.temFaixa = false;
+  g_estado.player.tocando = false;
+  g_estado.player.iniciando = false;
+  g_estado.player.versao++;
+  g_estado.bib.carregada = false;
+  g_estado.bib.nPlaylists = g_estado.bib.nAlbuns = 0;
+  g_estado.bib.versao++;
+  strlcpy(g_estado.ajustes.conta, conta, sizeof(g_estado.ajustes.conta));
+  return true;
 }
 
 bool spotify_token_garantir() {

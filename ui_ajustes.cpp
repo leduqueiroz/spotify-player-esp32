@@ -1,0 +1,190 @@
+// Tela de ajustes: QR code para configurar Wi-Fi e conta do Spotify pelo celular.
+#include <WiFi.h>
+
+extern "C" {
+#include "qrcode.h"
+}
+
+#include "config.h"
+#include "estado.h"
+#include "fontes.h"
+#include "icones.h"
+#include "ui.h"
+
+#define QR_MAX 57  // versão 10
+static uint8_t s_qr[QR_MAX][QR_MAX];
+static int s_qrLado = 0;
+static char s_qrTexto[128] = "";
+
+static struct {
+  bool ap, wifi;
+  int clientes;
+  char ip[16], chave[10], apSenha[12], conta[64], msg[80];
+  char ssid[33];
+  uint32_t versao;
+} s;
+
+static uint32_t s_ultimo = 0;
+static uint32_t s_abertaEm = 0;
+
+static void qr_copiar(esp_qrcode_handle_t q) {
+  s_qrLado = min(esp_qrcode_get_size(q), QR_MAX);
+  for (int y = 0; y < s_qrLado; y++)
+    for (int x = 0; x < s_qrLado; x++) s_qr[y][x] = esp_qrcode_get_module(q, x, y);
+}
+
+static void qr_gerar(const char* texto) {
+  if (!strcmp(texto, s_qrTexto)) return;
+  strlcpy(s_qrTexto, texto, sizeof(s_qrTexto));
+  esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
+  cfg.display_func = qr_copiar;
+  cfg.max_qrcode_version = 10;
+  cfg.qrcode_ecc_level = ESP_QRCODE_ECC_MED;
+  s_qrLado = 0;
+  if (esp_qrcode_generate(&cfg, texto) != ESP_OK) Serial.println("[ajustes] falha ao gerar o QR code");
+}
+
+static void retratar() {
+  {
+    Trava t;
+    const AjustesEstado& a = g_estado.ajustes;
+    s.ap = a.ap;
+    s.wifi = g_estado.rede.wifi;
+    strlcpy(s.ip, a.ip, sizeof(s.ip));
+    strlcpy(s.chave, a.chave, sizeof(s.chave));
+    strlcpy(s.apSenha, a.apSenha, sizeof(s.apSenha));
+    strlcpy(s.conta, a.conta, sizeof(s.conta));
+    strlcpy(s.msg, a.msg, sizeof(s.msg));
+    s.versao = a.versao;
+  }
+  s.clientes = s.ap ? WiFi.softAPgetStationNum() : 0;
+  strlcpy(s.ssid, s.wifi ? WiFi.SSID().c_str() : "", sizeof(s.ssid));
+
+  char texto[128];
+  if (s.ap && !s.wifi && s.clientes == 0) {  // 1º passo: entrar na rede própria
+    snprintf(texto, sizeof(texto), "WIFI:T:WPA;S:%s;P:%s;;", AP_NOME, s.apSenha);
+  } else if (s.chave[0] && strcmp(s.ip, "0.0.0.0")) {  // 2º passo: abrir a página
+    snprintf(texto, sizeof(texto), "http://%s/?k=%s", s.ip, s.chave);
+  } else {
+    texto[0] = 0;
+  }
+  if (texto[0]) qr_gerar(texto);
+  else {
+    s_qrTexto[0] = 0;
+    s_qrLado = 0;
+  }
+}
+
+static void linhas(Canvas& c, int y, const char* const* ls, int n, uint16_t t) {
+  for (int i = 0; i < n; i++) {
+    if (!ls[i]) continue;
+    char buf[64];
+    texto_cortar(F_R11, ls[i], 136, buf, sizeof(buf));
+    texto(c, F_R11, 174, y + i * 16, buf, t, OP(70));
+  }
+}
+
+static void desenhar(Canvas& c) {
+  ret_preencher(c, c.x0, c.y0, c.w, c.h, COR_BRANCO);
+  const uint16_t t = COR_TINTA;
+  icone_casa(c, 14, 10, 22, t);
+  texto(c, F_M15, 50, 12, s.ap && !s.wifi ? "Configurar Wi-Fi" : "Ajustes", t);
+
+  // QR code: módulos inteiros (nítido), com margem branca.
+  const int caixa = 156, bx = 10, by = 48;
+  if (s_qrLado) {
+    int m = caixa / (s_qrLado + 2);
+    int lado = m * s_qrLado;
+    int x0 = bx + (caixa - lado) / 2, y0 = by + (caixa - lado) / 2;
+    for (int y = 0; y < s_qrLado; y++)
+      for (int x = 0; x < s_qrLado; x++)
+        if (s_qr[y][x]) ret_preencher(c, x0 + x * m, y0 + y * m, m, m, COR_PRETO);
+  } else {
+    texto_centro(c, F_R12, bx + caixa / 2, by + caixa / 2 - 8, "Aguarde\xE2\x80\xA6", t, OP(50));
+  }
+
+  char l1[64], l2[64], l3[64];
+  if (s.ap && !s.wifi && s.clientes == 0) {
+    snprintf(l1, sizeof(l1), "Rede: %s", AP_NOME);
+    snprintf(l2, sizeof(l2), "Senha: %s", s.apSenha);
+    const char* ls[] = {"Aponte a c\xC3\xA2mera do", "celular para entrar", "na rede da placa.", "", l1, l2};
+    texto(c, F_M13, 174, 52, "1. Wi-Fi da placa", t);
+    linhas(c, 74, ls, 6, t);
+  } else if (s.ap && !s.wifi) {
+    snprintf(l1, sizeof(l1), "ou abra %s", s.ip);
+    const char* ls[] = {"Leia este QR para", "abrir a p\xC3\xA1gina e", "escolher o Wi-Fi", "da casa.", "", l1};
+    texto(c, F_M13, 174, 52, "2. Escolha o Wi-Fi", t);
+    linhas(c, 74, ls, 6, t);
+  } else if (s.wifi) {
+    snprintf(l1, sizeof(l1), "Wi-Fi: %s", s.ssid);
+    snprintf(l2, sizeof(l2), "Conta: %s", s.conta[0] ? s.conta : "do c\xC3\xB3" "digo");
+    const char* ls[] = {"Leia com o celular", "na mesma rede para", "trocar a conta do", "Spotify ou o Wi-Fi.", "", l1, l2};
+    texto(c, F_M13, 174, 52, "Pelo celular", t);
+    linhas(c, 74, ls, 7, t);
+  } else {
+    const char* ls[] = {"Conectando ao Wi-Fi\xE2\x80\xA6"};
+    linhas(c, 74, ls, 1, t);
+  }
+  if (s.msg[0]) {
+    texto_cortar(F_M11, s.msg, 296, l3, sizeof(l3));
+    texto(c, F_M11, 12, 216, l3, t);
+  }
+}
+
+static void entrar() {
+  {
+    Trava t;
+    g_estado.ajustes.pedido = true;
+    g_estado.ajustes.msg[0] = 0;
+  }
+  s_abertaEm = millis();
+  retratar();
+  s_ultimo = millis();
+}
+
+static void tick(uint32_t agora) {
+  if (agora - s_ultimo < 300) return;
+  s_ultimo = agora;
+  uint32_t v;
+  bool wifi;
+  {
+    Trava t;
+    v = g_estado.ajustes.versao;
+    wifi = g_estado.rede.wifi;
+  }
+  int clientes = s.ap ? WiFi.softAPgetStationNum() : 0;
+  if (v != s.versao || wifi != s.wifi || clientes != s.clientes) {
+    retratar();
+    render_tela(desenhar);
+  }
+  // Fecha sozinha depois de 5 min (a não ser que a placa esteja sem Wi-Fi).
+  if (s.wifi && !s.ap && agora - s_abertaEm > AJUSTES_FECHAR_MS) {
+    Trava t;
+    g_estado.ajustes.pedido = false;
+  }
+  if (!g_estado.ajustes.pedido) ui_ir(Tela::Clima);
+}
+
+enum { A_FECHAR };
+
+static bool toque(int x, int y, Rect& area, int& acao) {
+  s_abertaEm = millis();
+  if (x < 48 && y < 44) {
+    area = {0, 0, 48, 44};
+    acao = A_FECHAR;
+    return true;
+  }
+  return false;
+}
+
+static void executar(int acao) {
+  if (acao == A_FECHAR) {
+    {
+      Trava t;
+      g_estado.ajustes.pedido = false;
+    }
+    ui_ir(Tela::Clima);
+  }
+}
+
+const TelaFuncs TELA_AJUSTES = {entrar, tick, desenhar, toque, executar};

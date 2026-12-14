@@ -3,6 +3,8 @@
 #include <HTTPClient.h>
 #include <LittleFS.h>
 #include <WiFi.h>
+
+#include "ajustes.h"
 #include <WiFiClientSecure.h>
 #include <time.h>
 
@@ -305,22 +307,20 @@ static void marcar(bool RedeEstado::*campo, bool valor) {
   g_estado.rede.*campo = valor;
 }
 
-static bool aguardar_wifi(uint32_t limiteMs) {
-  uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < limiteMs) vTaskDelay(pdMS_TO_TICKS(200));
-  return WiFi.status() == WL_CONNECTED;
-}
-
 static void tarefa(void*) {
   bool fsOk = capas_iniciar_fs();
   Serial.printf("[rede] LittleFS %s\n", fsOk ? "ok" : "FALHOU (capas sem cache)");
   spotify_iniciar();
 
+  String ssid, senha;
+  wifi_credenciais(ssid, senha);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.begin(ssid.c_str(), senha.c_str());
 
-  uint32_t esperaWifi = 2000;
+  uint32_t esperaWifi = 15000;
+  uint32_t semWifiDesde = millis();
+  uint32_t proxTentativa = millis() + 15000;
   bool horaPedida = false;
   uint32_t proxClima = 0, esperaClima = 5000;
   uint32_t proxPoll = 0, esperaPoll = POLL_RAPIDO_MS;
@@ -328,23 +328,43 @@ static void tarefa(void*) {
   uint32_t comandoFeitoEm = 0;  // para destravar os controles depois da confirmação  // depois de um comando: consulta a cada 0,7 s por 5 s
 
   for (;;) {
-    // ----- Wi-Fi, com espera crescente -----
+    // ----- Página de ajustes (rede própria ou tela de ajustes aberta) -----
+    if (ajustes_trabalhar()) {  // Wi-Fi novo salvo pela página
+      wifi_credenciais(ssid, senha);
+      WiFi.disconnect(false);
+      WiFi.begin(ssid.c_str(), senha.c_str());
+      esperaWifi = 15000;
+      proxTentativa = millis() + 20000;
+      semWifiDesde = millis();
+    }
+
+    // ----- Wi-Fi: tenta de novo com espera crescente; sem Wi-Fi por 30 s, liga a rede própria -----
     if (WiFi.status() != WL_CONNECTED) {
       if (g_estado.rede.wifi) {
         Serial.println("[rede] Wi-Fi caiu");
         marcar(&RedeEstado::wifi, false);
+        semWifiDesde = millis();
       }
-      if (!aguardar_wifi(15000)) {
-        Serial.printf("[rede] sem Wi-Fi; nova tentativa em %u s\n", (unsigned)(esperaWifi / 1000));
-        WiFi.disconnect();
-        vTaskDelay(pdMS_TO_TICKS(esperaWifi));
+      uint32_t agoraW = millis();
+      if (!g_estado.ajustes.ap && agoraW - semWifiDesde > AP_SEM_WIFI_MS) ajustes_ap_iniciar();
+      // Com alguém na rede própria, não troca de canal (derrubaria o celular).
+      bool podeTentar = !g_estado.ajustes.ap || WiFi.softAPgetStationNum() == 0;
+      if (podeTentar && (int32_t)(agoraW - proxTentativa) >= 0) {
+        Serial.printf("[rede] sem Wi-Fi (%s); tentando de novo\n", ssid.c_str());
+        WiFi.disconnect(false);
+        WiFi.begin(ssid.c_str(), senha.c_str());
+        proxTentativa = agoraW + esperaWifi;
         esperaWifi = min<uint32_t>(esperaWifi * 2, 60000);
-        WiFi.begin(WIFI_SSID, WIFI_PASS);
-        continue;
       }
-      esperaWifi = 2000;
-      Serial.printf("[rede] Wi-Fi ok, IP %s, RSSI %d\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      vTaskDelay(pdMS_TO_TICKS(20));
+      continue;
+    }
+    if (!g_estado.rede.wifi) {
+      esperaWifi = 15000;
+      Serial.printf("[rede] Wi-Fi ok (%s), IP %s, RSSI %d\n", ssid.c_str(), WiFi.localIP().toString().c_str(),
+                    WiFi.RSSI());
       marcar(&RedeEstado::wifi, true);
+      if (g_estado.ajustes.ap && !g_estado.ajustes.pedido) ajustes_ap_parar();
     }
 
     // ----- Horário (o TLS precisa dele para validar certificados) -----

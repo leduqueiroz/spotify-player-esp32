@@ -2,7 +2,7 @@
 #pragma once
 #include "canvas.h"
 
-enum class Tela : uint8_t { Clima, Inicio, Player };
+enum class Tela : uint8_t { Clima, Inicio, Player, Ajustes };
 
 struct TelaFuncs {
   void (*entrar)();
@@ -13,7 +13,7 @@ struct TelaFuncs {
   void (*executar)(int acao);
 };
 
-extern const TelaFuncs TELA_CLIMA, TELA_INICIO, TELA_PLAYER;
+extern const TelaFuncs TELA_CLIMA, TELA_INICIO, TELA_PLAYER, TELA_AJUSTES;
 
 void ui_iniciar();
 void ui_loop();
