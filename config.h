@@ -44,9 +44,10 @@ constexpr uint16_t COR_PRETO = 0x0000;
 #define VEM_CHUVA_JANELA_MIN 30   // "vem chuva": olha a previsão até 30 min à frente
 #define VEM_CHUVA_CHANCE 50       // % mínima de chance de chuva naquela hora
 // Radar do RainViewer: confirma a chuva de verdade. Consulta a cada 1 h e, quando algum
-// modelo vê garoa/chuva ou o radar vê chuva por perto, a cada 10 min.
+// modelo vê garoa/chuva ou o radar vê chuva por perto, a cada 5 min (junto com o clima; a lista
+// de quadros é pequena e a imagem só é baixada quando sai quadro novo, a cada 10 min).
 #define RADAR_LENTO_MS (60UL * 60 * 1000)
-#define RADAR_RAPIDO_MS (10UL * 60 * 1000)
+#define RADAR_RAPIDO_MS (5UL * 60 * 1000)
 #define RADAR_VALIDADE_S (25 * 60)  // quadro mais velho que isso não vale: volta aos modelos
 // Faixas do radar na casa (14/12: chuva forte 41-54 dBZ; entre 27 e 34 houve seco e chuva):
 //   >= RADAR_CHUVA_DBZ: chove.  RADAR_ALGO_DBZ..34: a maioria dos modelos decide.  abaixo: seco.

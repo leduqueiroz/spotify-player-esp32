@@ -261,7 +261,7 @@ bool clima_atualizar() {
     return false;
   }
 
-  // Radar: a cada 1 h; a cada 10 min se algum modelo vê garoa/chuva ou o radar viu chuva por perto.
+  // Radar: a cada 1 h; a cada 5 min (junto com o clima) se algum modelo vê garoa/chuva ou o radar viu chuva por perto.
   static Radar radar = {};
   static uint32_t radarMs = 0;
   static bool radarJa = false;

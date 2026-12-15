@@ -111,7 +111,7 @@ de noite só à noite.
 - Capas: JPEG decodificado em faixas e redimensionado (bilinear) direto para 120 / 64 / 44 px,
   com cache no LittleFS limitado a **1,6 MB** (a partição tem 1,875 MB).
 - Clima: votação de 6 modelos da Open-Meteo, com a chuva confirmada pelo radar do RainViewer
-  (a cada 1 h; a cada 10 min quando há garoa ou chuva por perto). O PNG do radar é lido linha por linha com o descompressor da ROM do ESP32.
+  (a cada 1 h; a cada 5 min quando há garoa ou chuva por perto). O PNG do radar é lido linha por linha com o descompressor da ROM do ESP32.
 - Fontes Poppins com acentos geradas para `.vlw` (`tools/gerar_fontes.sh`, precisa de macOS).
 - Certificados: `tools/gerar_certs.sh` regenera o `certs.h`.
 - Log de memória na serial (115200) a cada 30 s.
