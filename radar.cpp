@@ -66,7 +66,8 @@ static void ler_linha(Leitura& L, int y, const uint8_t* px) {
     if (q[3] == 0) continue;
     int z = dbz_da_cor(((uint32_t)q[0] << 24) | ((uint32_t)q[1] << 16) | ((uint32_t)q[2] << 8) | q[3]);
     if (dx == 0 && dy == 0) L.dbzCasa = z;  // só o pixel da casa (~1 km)
-    if (z >= RADAR_CHUVA_DBZ && dx * dx + dy * dy < L.d2) L.d2 = dx * dx + dy * dy;
+    int d2 = dx * dx + dy * dy;
+    if (z >= RADAR_VEM_DBZ && d2 <= RADAR_RAIO_PX * RADAR_RAIO_PX && d2 < L.d2) L.d2 = d2;
   }
 }
 

@@ -50,12 +50,15 @@ constexpr uint16_t COR_PRETO = 0x0000;
 #define RADAR_RAPIDO_MS (5UL * 60 * 1000)
 #define RADAR_VALIDADE_S (25 * 60)  // quadro mais velho que isso não vale: volta aos modelos
 // Faixas do radar na casa (14/12: chuva forte 41-54 dBZ; entre 27 e 34 houve seco e chuva):
-//   >= RADAR_CHUVA_DBZ: chove.  RADAR_ALGO_DBZ..34: a maioria dos modelos decide.  abaixo: seco.
-// O "vem chuva" só olha chuva >= RADAR_CHUVA_DBZ por perto.
-#define RADAR_CHUVA_DBZ 35
+//   >= RADAR_CHUVA_DBZ: chove.  RADAR_ALGO_DBZ..39: a maioria dos modelos decide.  abaixo: seco.
+//   (35-37 dBZ na casa já deu seco: a chuva evaporava antes de chegar ao chão.)
+// Tempestade: radar >= RADAR_CHUVA_DBZ com trovão em algum modelo, ou radar >= RADAR_TEMPESTADE_DBZ.
+// O "vem chuva" olha chuva >= RADAR_VEM_DBZ dentro do raio.
+#define RADAR_CHUVA_DBZ 40
+#define RADAR_VEM_DBZ 35
 #define RADAR_ALGO_DBZ 15
 #define RADAR_TEMPESTADE_DBZ 45     // chuva forte (vermelho): tempestade mesmo sem trovão nos modelos
-#define RADAR_RAIO_PX 15            // olha a chuva até ~17 km da casa
+#define RADAR_RAIO_PX 9             // olha a chuva até ~10 km da casa (círculo)
 #define RADAR_KM_POR_PX 1.13f       // zoom 7 na latitude de SP
 #define RADAR_VEM_MIN 20            // chuva por perto vale como "vem chuva" por mais 20 min
 #define RADAR_PNG_MAX 49152
