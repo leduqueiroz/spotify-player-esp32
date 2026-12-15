@@ -109,7 +109,8 @@ de noite só à noite.
 - API do Spotify numa conexão persistente (keep-alive).
 - JSON lido em streaming com filtro (ArduinoJson); nada de respostas inteiras na memória.
 - Capas: JPEG decodificado em faixas e redimensionado (bilinear) direto para 120 / 64 / 44 px,
-  com cache no LittleFS limitado a **1,6 MB** (a partição tem 1,875 MB).
+  com cache no LittleFS só para playlists e álbuns (a capa da música tocando é baixada na hora),
+  apagando as mais antigas para manter sempre **500 KB livres** (a partição tem 1,875 MB).
 - Clima: votação de 6 modelos da Open-Meteo, com a chuva confirmada pelo radar do RainViewer
   (a cada 1 h; a cada 5 min quando há garoa ou chuva por perto). O PNG do radar é lido linha por linha com o descompressor da ROM do ESP32.
 - Fontes Poppins com acentos geradas para `.vlw` (`tools/gerar_fontes.sh`, precisa de macOS).

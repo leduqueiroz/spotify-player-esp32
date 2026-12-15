@@ -1,4 +1,5 @@
 #include "radar.h"
+#include "capas.h"
 
 #include <ArduinoJson.h>
 #include <LittleFS.h>
@@ -216,6 +217,7 @@ bool radar_ler(Radar& r) {
   int n = 0;
   http = https("GET", url.c_str(), ca_meteo(), nullptr, nullptr, nullptr, [&](Stream& s, int tam) {
     if (tam > RADAR_PNG_MAX) return;
+    capas_liberar_espaco();
     File f = LittleFS.open(ARQ, "w");
     if (!f) return;
     uint8_t buf[512];

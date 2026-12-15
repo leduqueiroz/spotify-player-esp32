@@ -22,7 +22,6 @@ struct Vaga {
 static Vaga s_vagas[N_CAPAS];
 static SemaphoreHandle_t s_mx;
 static bool s_fsOk = false;
-static uint32_t s_cacheBytes = 0;
 
 static const char* TMP_JPG = CACHE_DIR "/tmp.jpg";
 #define JPG_MAX_BYTES (400UL * 1024)
@@ -107,43 +106,65 @@ static void caminho(const char* url, int lado, char* out, size_t n) {
   snprintf(out, n, CACHE_DIR "/%s_%d.raw", k, lado);
 }
 
-bool capas_iniciar_fs() {
-  s_fsOk = LittleFS.begin(true);
-  if (!s_fsOk) return false;
-  if (!LittleFS.exists(CACHE_DIR)) LittleFS.mkdir(CACHE_DIR);
-  LittleFS.remove(TMP_JPG);
-  File d = LittleFS.open(CACHE_DIR);
-  s_cacheBytes = 0;
-  int n = 0;
-  for (File f = d.openNextFile(); f; f = d.openNextFile()) {
-    s_cacheBytes += f.size();
-    n++;
-  }
-  Serial.printf("[capa] cache: %d arquivos, %u KB (partição %u KB)\n", n, (unsigned)(s_cacheBytes / 1024),
-                (unsigned)(LittleFS.totalBytes() / 1024));
-  return true;
-}
+static size_t fs_livre() { return LittleFS.totalBytes() - LittleFS.usedBytes(); }
 
-// Apaga as capas mais antigas até o cache caber no limite.
+// Apaga as capas mais antigas até sobrar CACHE_FOLGA_BYTES livres de verdade (o LittleFS grava
+// em blocos de 4 KB, então o espaço ocupado é maior que a soma dos tamanhos).
 static void cache_limitar() {
-  while (s_cacheBytes > CACHE_MAX_BYTES) {
+  while (fs_livre() < CACHE_FOLGA_BYTES) {
     File d = LittleFS.open(CACHE_DIR);
     String velho;
     time_t tVelho = 0;
-    size_t tamVelho = 0;
     for (File f = d.openNextFile(); f; f = d.openNextFile()) {
       time_t t = f.getLastWrite();
       if (velho.isEmpty() || t < tVelho) {
         velho = String(CACHE_DIR "/") + f.name();
         tVelho = t;
-        tamVelho = f.size();
       }
     }
     d.close();
     if (velho.isEmpty()) break;
     LittleFS.remove(velho);
-    s_cacheBytes = s_cacheBytes > tamVelho ? s_cacheBytes - tamVelho : 0;
   }
+}
+
+void capas_liberar_espaco() {
+  if (s_fsOk) cache_limitar();
+}
+
+bool capas_iniciar_fs() {
+  s_fsOk = LittleFS.begin(true);
+  if (!s_fsOk) return false;
+  if (!LittleFS.exists(CACHE_DIR)) LittleFS.mkdir(CACHE_DIR);
+  LittleFS.remove(TMP_JPG);
+  // Capas da música tocando (player 120 px, descanso 44 px) não ficam mais no cache: apaga as antigas.
+  File d;
+  String apagar[16];
+  int nApagar, apagadas = 0;
+  do {
+    nApagar = 0;
+    d = LittleFS.open(CACHE_DIR);
+    for (File f = d.openNextFile(); f && nApagar < 16; f = d.openNextFile()) {
+      String nome = f.name();
+      if (nome.endsWith("_120.raw") || nome.endsWith("_44.raw")) apagar[nApagar++] = String(CACHE_DIR "/") + nome;
+    }
+    d.close();
+    for (int i = 0; i < nApagar; i++) LittleFS.remove(apagar[i]);
+    apagadas += nApagar;
+  } while (nApagar > 0);
+  cache_limitar();
+  int n = 0;
+  size_t soma = 0;
+  d = LittleFS.open(CACHE_DIR);
+  for (File f = d.openNextFile(); f; f = d.openNextFile()) {
+    soma += f.size();
+    n++;
+  }
+  d.close();
+  Serial.printf("[capa] cache: %d arquivos, %u KB (apagadas %d da música tocando), livre %u de %u KB\n", n,
+                (unsigned)(soma / 1024), apagadas, (unsigned)(fs_livre() / 1024),
+                (unsigned)(LittleFS.totalBytes() / 1024));
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -302,15 +323,6 @@ static bool decodificar(uint16_t* dst, int T) {
   return true;
 }
 
-static bool ler_cache(const char* cam, uint16_t* dst, int T) {
-  if (!LittleFS.exists(cam)) return false;
-  File f = LittleFS.open(cam, "r");
-  if (!f) return false;
-  bool ok = f.size() == (size_t)(T * T * 2) && f.read((uint8_t*)dst, T * T * 2) == (size_t)(T * T * 2);
-  f.close();
-  return ok;
-}
-
 static void gravar_cache(const char* cam, const uint16_t* px, int T) {
   File f = LittleFS.open(cam, "w");
   if (!f) return;
@@ -320,7 +332,6 @@ static void gravar_cache(const char* cam, const uint16_t* px, int T) {
     LittleFS.remove(cam);
     return;
   }
-  s_cacheBytes += n;
   cache_limitar();
 }
 
@@ -339,17 +350,18 @@ bool capas_trabalhar() {
     char cam[80];
     caminho(url, v.lado, cam, sizeof(cam));
     // A vaga não está pronta enquanto a escrevemos: a interface não lê os pixels.
-    bool ok;
-    if (v.px) ok = s_fsOk && ler_cache(cam, v.px, v.lado);
-    else ok = s_fsOk && LittleFS.exists(cam);
+    // Player e descanso (com pixels em RAM) são a música tocando: sem cache, baixa sempre.
+    // Grade (playlists e álbuns) usa o cache no LittleFS.
+    bool ok = !v.px && s_fsOk && LittleFS.exists(cam);
     if (!ok && s_fsOk) {
       uint32_t t0 = millis();
+      cache_limitar();
       if (baixar_imagem(url, TMP_JPG, JPG_MAX_BYTES)) {
         uint16_t* destino = v.px ? v.px : (uint16_t*)malloc(v.lado * v.lado * 2);
         if (destino) {
           ok = decodificar(destino, v.lado);
           LittleFS.remove(TMP_JPG);
-          if (ok) gravar_cache(cam, destino, v.lado);
+          if (ok && !v.px) gravar_cache(cam, destino, v.lado);
           if (!v.px) {
             free(destino);
             ok = ok && LittleFS.exists(cam);

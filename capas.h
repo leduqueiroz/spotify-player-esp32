@@ -13,6 +13,7 @@ enum {
 
 void capas_iniciar();  // interface, no setup()
 bool capas_iniciar_fs();  // tarefa de rede
+void capas_liberar_espaco();  // apaga capas antigas até sobrar CACHE_FOLGA_BYTES
 int capas_lado(int vaga);
 // Pede a capa da URL na vaga (URL vazia = sem capa).
 void capas_pedir(int vaga, const char* url);

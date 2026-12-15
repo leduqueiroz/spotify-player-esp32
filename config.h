@@ -77,7 +77,10 @@ constexpr uint16_t COR_PRETO = 0x0000;
 #define NOITE_FIM_H 7
 
 // ---------- Cache de capas (LittleFS, partição "No OTA" de 1,875 MB) ----------
-#define CACHE_MAX_BYTES (1600UL * 1024)
+// Só capas de playlists e álbuns vão para o cache; a da música tocando é baixada na hora.
+// Antes e depois de cada gravação, apaga as mais antigas até sobrar essa folga livre
+// (JPG temporário de até 400 KB + imagem do radar).
+#define CACHE_FOLGA_BYTES (500UL * 1024)
 // Ajustes pelo celular
 #define AP_NOME "Spotify-CYD"
 #define AP_SEM_WIFI_MS 30000            // sem Wi-Fi por 30 s: liga a rede própria
