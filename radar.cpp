@@ -1,10 +1,9 @@
 #include "radar.h"
 
 #include <ArduinoJson.h>
-#include <PNGdec.h>
+#include <LittleFS.h>
+#include <rom/miniz.h>
 #include <time.h>
-
-#include <new>
 
 #include "config.h"
 #include "rede.h"
@@ -50,29 +49,137 @@ static int dbz_da_cor(uint32_t rgba) {
   return melhor;
 }
 
+// Lê o PNG do radar (256x256 RGBA, 8 bits, sem entrelaçamento) linha por linha, com o
+// descompressor da ROM do ESP32 (dois blocos: 32 KB + ~11 KB; a PNGdec pedia ~48 KB de uma
+// vez e não cabia). Só as linhas perto da casa interessam. A imagem é centrada na casa (128, 128).
 struct Leitura {
   int dbzCasa;
   int d2;  // menor distância² (px) até a chuva
-  bool formatoOk;
 };
 
-// A imagem é centrada na casa: pixel (128, 128).
-static int linha(PNGDRAW* d) {
-  Leitura* L = (Leitura*)d->pUser;
-  if (d->iPixelType != PNG_PIXEL_TRUECOLOR_ALPHA || d->iWidth != 256) {
-    L->formatoOk = false;
-    return 0;
-  }
-  int dy = d->y - 128;
-  if (dy < -RADAR_RAIO_PX || dy > RADAR_RAIO_PX) return 1;
+static void ler_linha(Leitura& L, int y, const uint8_t* px) {
+  int dy = y - 128;
+  if (dy < -RADAR_RAIO_PX || dy > RADAR_RAIO_PX) return;
   for (int dx = -RADAR_RAIO_PX; dx <= RADAR_RAIO_PX; dx++) {
-    const uint8_t* q = d->pPixels + (128 + dx) * 4;
+    const uint8_t* q = px + (128 + dx) * 4;
     if (q[3] == 0) continue;
     int z = dbz_da_cor(((uint32_t)q[0] << 24) | ((uint32_t)q[1] << 16) | ((uint32_t)q[2] << 8) | q[3]);
-    if (dx == 0 && dy == 0) L->dbzCasa = z;  // só o pixel da casa (~1 km)
-    if (z >= RADAR_CHUVA_DBZ && dx * dx + dy * dy < L->d2) L->d2 = dx * dx + dy * dy;
+    if (dx == 0 && dy == 0) L.dbzCasa = z;  // só o pixel da casa (~1 km)
+    if (z >= RADAR_CHUVA_DBZ && dx * dx + dy * dy < L.d2) L.d2 = dx * dx + dy * dy;
   }
-  return 1;
+}
+
+static uint32_t be32(const uint8_t* p) { return ((uint32_t)p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3]; }
+
+// Arquivo temporário: a imagem vai para o LittleFS durante o download (a conexão HTTPS ocupa
+// a memória) e é apagada logo depois de lida. Assim o bloco de 32 KB do descompressor cabe.
+static const char* ARQ = "/radar.png";
+
+// Entrega os dados comprimidos dos pedaços IDAT, em sequência.
+struct Fonte {
+  File& f;
+  uint32_t resta;  // bytes que faltam no IDAT atual
+  bool fim;
+};
+
+static int idat_ler(Fonte& s, uint8_t* buf, int max) {
+  int n = 0;
+  while (n < max && !s.fim) {
+    if (s.resta == 0) {
+      uint8_t h[8];
+      if (s.f.read(h, 8) != 8 || !memcmp(h + 4, "IEND", 4)) {
+        s.fim = true;
+        break;
+      }
+      uint32_t len = be32(h);
+      if (memcmp(h + 4, "IDAT", 4) || len == 0) {  // outro pedaço: pula dados e CRC
+        s.f.seek(s.f.position() + len + 4);
+        continue;
+      }
+      s.resta = len;
+    }
+    int k = s.f.read(buf + n, min<uint32_t>(max - n, s.resta));
+    if (k <= 0) {
+      s.fim = true;
+      break;
+    }
+    n += k;
+    s.resta -= k;
+    if (s.resta == 0) s.f.seek(s.f.position() + 4);  // CRC
+  }
+  return n;
+}
+
+static bool ler_png(File& f, Leitura& L) {
+  static const uint8_t ASSINATURA[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+  const int W = 256, BPP = 4, LINHA = W * BPP, ENTRADA = 1024;
+  const int ULTIMA = 128 + RADAR_RAIO_PX;
+  // Assinatura + IHDR: 256x256, 8 bits, RGBA (6), sem entrelaçamento.
+  uint8_t h[33];
+  if (f.read(h, 33) != 33 || memcmp(h, ASSINATURA, 8) || memcmp(h + 12, "IHDR", 4) || be32(h + 16) != (uint32_t)W ||
+      be32(h + 20) != 256 || h[24] != 8 || h[25] != 6 || h[28] != 0) {
+    Serial.println("[radar] cabeçalho PNG inesperado");
+    return false;
+  }
+
+  tinfl_decompressor* dec = (tinfl_decompressor*)malloc(sizeof(tinfl_decompressor));
+  uint8_t* dic = (uint8_t*)malloc(TINFL_LZ_DICT_SIZE);
+  uint8_t* mem = (uint8_t*)malloc(2 * (LINHA + 1) + ENTRADA);  // linha atual, anterior e entrada
+  bool ok = false;
+  if (!dec || !dic || !mem) {
+    Serial.printf("[radar] sem memória (maior bloco %u)\n", ESP.getMaxAllocHeap());
+  } else {
+    uint8_t* atual = mem;
+    uint8_t* ant = mem + LINHA + 1;
+    uint8_t* inb = mem + 2 * (LINHA + 1);
+    memset(ant, 0, LINHA + 1);
+    tinfl_init(dec);
+    Fonte fonte = {f, 0, false};
+    size_t inN = 0, inPos = 0, ofs = 0;
+    int y = 0, k = 0;  // linha e byte dentro da linha
+    while (y <= ULTIMA) {
+      if (inPos == inN && !fonte.fim) {
+        inN = idat_ler(fonte, inb, ENTRADA);
+        inPos = 0;
+      }
+      size_t nIn = inN - inPos, nOut = TINFL_LZ_DICT_SIZE - ofs;
+      mz_uint32 fl = TINFL_FLAG_PARSE_ZLIB_HEADER | (fonte.fim ? 0 : TINFL_FLAG_HAS_MORE_INPUT);
+      tinfl_status st = tinfl_decompress(dec, inb + inPos, &nIn, dic, dic + ofs, &nOut, fl);
+      inPos += nIn;
+      for (size_t i = 0; i < nOut && y <= ULTIMA; i++) {
+        atual[k++] = dic[ofs + i];
+        if (k < LINHA + 1) continue;
+        // Desfaz o filtro da linha (PNG: None, Sub, Up, Average, Paeth).
+        uint8_t ft = atual[0];
+        uint8_t *c = atual + 1, *b = ant + 1;
+        for (int x = 0; x < LINHA; x++) {
+          int a = x >= BPP ? c[x - BPP] : 0, u = b[x], d = x >= BPP ? b[x - BPP] : 0;
+          if (ft == 1) c[x] += a;
+          else if (ft == 2) c[x] += u;
+          else if (ft == 3) c[x] += (a + u) / 2;
+          else if (ft == 4) {
+            int p = a + u - d, pa = abs(p - a), pb = abs(p - u), pc = abs(p - d);
+            c[x] += (pa <= pb && pa <= pc) ? a : (pb <= pc ? u : d);
+          }
+        }
+        ler_linha(L, y, c);
+        std::swap(atual, ant);
+        k = 0;
+        y++;
+      }
+      ofs = (ofs + nOut) & (TINFL_LZ_DICT_SIZE - 1);
+      if (st == TINFL_STATUS_DONE || st < 0) {
+        if (st < 0) Serial.printf("[radar] descompressão falhou (%d) na linha %d\n", (int)st, y);
+        break;
+      }
+      if (st == TINFL_STATUS_NEEDS_MORE_INPUT && inPos == inN && fonte.fim) break;
+    }
+    ok = y > ULTIMA;
+  }
+  free(dec);
+  free(dic);
+  free(mem);
+  return ok;
 }
 
 bool radar_ler(Radar& r) {
@@ -106,32 +213,41 @@ bool radar_ler(Radar& r) {
   // 2) Imagem 256x256 centrada na casa (coordenada com 3 casas, ~100 m).
   String url = host + caminho + "/256/7/" + String(String(WEATHER_LAT).toFloat(), 3) + "/" +
                String(String(WEATHER_LON).toFloat(), 3) + "/2/0_0.png";
-  uint8_t* png = nullptr;
   int n = 0;
   http = https("GET", url.c_str(), ca_meteo(), nullptr, nullptr, nullptr, [&](Stream& s, int tam) {
-    int cap = (tam > 0) ? tam : RADAR_PNG_MAX;
-    if (cap > RADAR_PNG_MAX) return;
-    png = (uint8_t*)malloc(cap);
-    if (!png) return;
-    n = s.readBytes(png, cap);
+    if (tam > RADAR_PNG_MAX) return;
+    File f = LittleFS.open(ARQ, "w");
+    if (!f) return;
+    uint8_t buf[512];
+    uint32_t ultimo = millis();
+    while (tam <= 0 || n < tam) {  // lê só o que já chegou
+      int disp = s.available();
+      if (disp <= 0) {
+        if (millis() - ultimo > 8000) break;
+        vTaskDelay(pdMS_TO_TICKS(2));
+        continue;
+      }
+      int k = s.readBytes(buf, min(disp, (int)sizeof(buf)));
+      if (k <= 0) break;
+      ultimo = millis();
+      n += k;
+      if (n > RADAR_PNG_MAX) break;
+      f.write(buf, k);
+    }
+    f.close();
   });
-  if (!png || n <= 0) {
-    Serial.printf("[radar] imagem falhou: HTTP %d, %d bytes, heap livre %u\n", http, n, ESP.getMaxAllocHeap());
-    free(png);
+  if (n <= 0 || n > RADAR_PNG_MAX) {
+    Serial.printf("[radar] imagem falhou: HTTP %d, %d bytes\n", http, n);
+    LittleFS.remove(ARQ);
     return false;
   }
 
-  // 3) Decodifica linha por linha (só as linhas perto da casa interessam).
-  Leitura L = {-32, INT_MAX, true};
-  PNG* dec = new (std::nothrow) PNG();
-  bool ok = false;
-  if (dec && dec->openRAM(png, n, linha) == PNG_SUCCESS) {
-    dec->decode(&L, 0);
-    dec->close();
-    ok = L.formatoOk;
-  }
-  delete dec;
-  free(png);
+  // 3) Lê as linhas perto da casa.
+  Leitura L = {-32, INT_MAX};
+  File f = LittleFS.open(ARQ, "r");
+  bool ok = f && ler_png(f, L);
+  if (f) f.close();
+  LittleFS.remove(ARQ);
   if (!ok) {
     Serial.printf("[radar] PNG ilegível (%d bytes)\n", n);
     return false;

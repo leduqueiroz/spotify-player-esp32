@@ -21,13 +21,12 @@ O Spotify precisa estar aberto em algum aparelho (celular, computador, caixa de 
 | XPT2046_Touchscreen | 1.4.0 |
 | ArduinoJson | 7.x |
 | TJpg_Decoder | 1.1.0 |
-| PNGdec | 1.1.6 |
 
 ```sh
 arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli core update-index
 arduino-cli core install esp32:esp32@2.0.17
-arduino-cli lib install "TFT_eSPI@2.5.43" "XPT2046_Touchscreen@1.4.0" "ArduinoJson" "TJpg_Decoder@1.1.0" "PNGdec@1.1.6"
+arduino-cli lib install "TFT_eSPI@2.5.43" "XPT2046_Touchscreen@1.4.0" "ArduinoJson" "TJpg_Decoder@1.1.0"
 ```
 
 Copie `hardware/User_Setup_CYD.h` por cima do `User_Setup.h` da biblioteca TFT_eSPI
@@ -112,7 +111,7 @@ de noite só à noite.
 - Capas: JPEG decodificado em faixas e redimensionado (bilinear) direto para 120 / 64 / 44 px,
   com cache no LittleFS limitado a **1,6 MB** (a partição tem 1,875 MB).
 - Clima: votação de 6 modelos da Open-Meteo, com a chuva confirmada pelo radar do RainViewer
-  (a cada 1 h; a cada 10 min quando há garoa ou chuva por perto). O PNG do radar é lido com a PNGdec.
+  (a cada 1 h; a cada 10 min quando há garoa ou chuva por perto). O PNG do radar é lido linha por linha com o descompressor da ROM do ESP32.
 - Fontes Poppins com acentos geradas para `.vlw` (`tools/gerar_fontes.sh`, precisa de macOS).
 - Certificados: `tools/gerar_certs.sh` regenera o `certs.h`.
 - Log de memória na serial (115200) a cada 30 s.

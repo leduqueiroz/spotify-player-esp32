@@ -48,7 +48,10 @@ constexpr uint16_t COR_PRETO = 0x0000;
 #define RADAR_LENTO_MS (60UL * 60 * 1000)
 #define RADAR_RAPIDO_MS (10UL * 60 * 1000)
 #define RADAR_VALIDADE_S (25 * 60)  // quadro mais velho que isso não vale: volta aos modelos
-#define RADAR_CHUVA_DBZ 15          // a partir daqui é chuva (cor opaca no radar)
+// Chuva no chão a partir de 35 dBZ. Abaixo disso o radar costuma ver chuva lá no alto que
+// evapora (14/12: chuva de verdade deu 41-54 dBZ; seco deu 30-34). Vale para a casa e para
+// o "vem chuva".
+#define RADAR_CHUVA_DBZ 35
 #define RADAR_TEMPESTADE_DBZ 45     // chuva forte (vermelho): tempestade mesmo sem trovão nos modelos
 #define RADAR_RAIO_PX 15            // olha a chuva até ~17 km da casa
 #define RADAR_KM_POR_PX 1.13f       // zoom 7 na latitude de SP
