@@ -265,7 +265,7 @@ bool clima_atualizar() {
   static Radar radar = {};
   static uint32_t radarMs = 0;
   static bool radarJa = false;
-  bool radarPerto = radar_recente(radar) && (radar.dbzCasa >= RADAR_CHUVA_DBZ || radar.kmChuva >= 0);
+  bool radarPerto = radar_recente(radar) && (radar.dbzCasa >= RADAR_ALGO_DBZ || radar.kmChuva >= 0);
   uint32_t intervalo = (nChuva >= 1 || chuvaEm >= 0 || radarPerto) ? RADAR_RAPIDO_MS : RADAR_LENTO_MS;
   if (!radarJa || millis() - radarMs >= intervalo - 30000) {  // folga: o clima roda a cada 5 min
     radar_ler(radar);
@@ -274,8 +274,15 @@ bool clima_atualizar() {
   }
   bool radarOk = radar_recente(radar);
 
-  // Chovendo: pelo radar quando ele é recente; sem radar, pela maioria dos modelos.
-  bool chovendo = radarOk ? radar.dbzCasa >= RADAR_CHUVA_DBZ : nChuva >= CLIMA_MAIORIA;
+  // Chovendo: radar forte na casa = sim; radar fraco = a maioria dos modelos decide;
+  // radar sem nada = não. Sem radar recente, só os modelos.
+  bool maioria = nChuva >= CLIMA_MAIORIA;
+  bool radarForte = radarOk && radar.dbzCasa >= RADAR_CHUVA_DBZ;
+  bool chovendo;
+  if (!radarOk) chovendo = maioria;
+  else if (radarForte) chovendo = true;
+  else if (radar.dbzCasa >= RADAR_ALGO_DBZ) chovendo = maioria;
+  else chovendo = false;
   int chuvaKm = -1;
   if (radarOk && !chovendo && radar.kmChuva >= 0) {  // chuva no radar por perto: vem chuva
     chuvaKm = radar.kmChuva;
@@ -285,8 +292,10 @@ bool clima_atualizar() {
 
   // Código final.
   int codigo;
-  if (chovendo)  // trovoada se algum modelo vê trovão ou o radar vê chuva forte
-    codigo = (nTempest >= 1 || (radarOk && radar.dbzCasa >= RADAR_TEMPESTADE_DBZ)) ? 95 : 61;
+  if (chovendo) {  // trovoada: algum modelo vê trovão (com radar forte, se houver radar) ou radar muito forte
+    bool trovao = nTempest >= 1 && (!radarOk || radarForte);
+    codigo = (trovao || (radarOk && radar.dbzCasa >= RADAR_TEMPESTADE_DBZ)) ? 95 : 61;
+  }
   else if (nNeblina >= CLIMA_MAIORIA) codigo = 45;
   else if (clima_eh_dia(dia) && sol >= 0) {
     // De dia vale o sol: nuvem alta e fina conta como nuvem, mas o sol passa.
