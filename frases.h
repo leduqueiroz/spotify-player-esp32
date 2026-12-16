@@ -33,6 +33,12 @@ static const Frase FRASES_NUBLADO[] = {
     {"Dia broxa", "do caralho.", "Bota um som pra levantar."},
 };
 
+// Nublado à noite (fora das 6h-19h): sem "dia" no texto.
+static const Frase FRASES_NUBLADO_NOITE[] = {
+    {"Nublado", "pra cacete.", "Noite de ficar quieto ouvindo som."},
+    {"Noite broxa", "do caralho.", "Bota um som pra levantar."},
+};
+
 static const Frase FRASES_CHUVA[] = {
     {"Puta chuva,", "meu Deus.", "Nem pensa em sair de casa."},
     {"Choveu no", "churras, porra.", "Leva a grelha pra varanda."},

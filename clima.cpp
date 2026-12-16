@@ -88,7 +88,10 @@ const Frase& clima_sortear_frase(Clima c, bool soSol) {
       case Clima::Calor: lista = FRASES_CALOR; n = N(FRASES_CALOR); break;
       case Clima::Frio: lista = FRASES_FRIO; n = N(FRASES_FRIO); break;
       case Clima::Noite: lista = FRASES_NOITE; n = N(FRASES_NOITE); break;
-      case Clima::Nublado: lista = FRASES_NUBLADO; n = N(FRASES_NUBLADO); break;
+      case Clima::Nublado:
+        if (clima_eh_dia(true)) lista = FRASES_NUBLADO, n = N(FRASES_NUBLADO);
+        else lista = FRASES_NUBLADO_NOITE, n = N(FRASES_NUBLADO_NOITE);
+        break;
       case Clima::Chuva: lista = FRASES_CHUVA; n = N(FRASES_CHUVA); break;
       case Clima::Tempestade: lista = FRASES_TEMPESTADE; n = N(FRASES_TEMPESTADE); break;
       case Clima::VemChuva: lista = FRASES_VEM_CHUVA; n = N(FRASES_VEM_CHUVA); break;
