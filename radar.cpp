@@ -55,19 +55,23 @@ static int dbz_da_cor(uint32_t rgba) {
 // vez e não cabia). Só as linhas perto da casa interessam. A imagem é centrada na casa (128, 128).
 struct Leitura {
   int dbzCasa;
-  int d2;  // menor distância² (px) até a chuva
+  int d2;      // menor distância² (px) até a chuva >= RADAR_VEM_DBZ, dentro de RADAR_RAIO_PX
+  int d2Algo;  // menor distância² (px) até a chuva >= RADAR_ALGO_DBZ, dentro de RADAR_LONGE_PX
 };
+
+static const int RAIO_MAX = RADAR_LONGE_PX > RADAR_RAIO_PX ? RADAR_LONGE_PX : RADAR_RAIO_PX;
 
 static void ler_linha(Leitura& L, int y, const uint8_t* px) {
   int dy = y - 128;
-  if (dy < -RADAR_RAIO_PX || dy > RADAR_RAIO_PX) return;
-  for (int dx = -RADAR_RAIO_PX; dx <= RADAR_RAIO_PX; dx++) {
+  if (dy < -RAIO_MAX || dy > RAIO_MAX) return;
+  for (int dx = -RAIO_MAX; dx <= RAIO_MAX; dx++) {
     const uint8_t* q = px + (128 + dx) * 4;
     if (q[3] == 0) continue;
     int z = dbz_da_cor(((uint32_t)q[0] << 24) | ((uint32_t)q[1] << 16) | ((uint32_t)q[2] << 8) | q[3]);
     if (dx == 0 && dy == 0) L.dbzCasa = z;  // só o pixel da casa (~1 km)
     int d2 = dx * dx + dy * dy;
     if (z >= RADAR_VEM_DBZ && d2 <= RADAR_RAIO_PX * RADAR_RAIO_PX && d2 < L.d2) L.d2 = d2;
+    if (z >= RADAR_ALGO_DBZ && d2 <= RADAR_LONGE_PX * RADAR_LONGE_PX && d2 < L.d2Algo) L.d2Algo = d2;
   }
 }
 
@@ -115,7 +119,7 @@ static int idat_ler(Fonte& s, uint8_t* buf, int max) {
 static bool ler_png(File& f, Leitura& L) {
   static const uint8_t ASSINATURA[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
   const int W = 256, BPP = 4, LINHA = W * BPP, ENTRADA = 1024;
-  const int ULTIMA = 128 + RADAR_RAIO_PX;
+  const int ULTIMA = 128 + RAIO_MAX;
   // Assinatura + IHDR: 256x256, 8 bits, RGBA (6), sem entrelaçamento.
   uint8_t h[33];
   if (f.read(h, 33) != 33 || memcmp(h, ASSINATURA, 8) || memcmp(h + 12, "IHDR", 4) || be32(h + 16) != (uint32_t)W ||
@@ -246,7 +250,7 @@ bool radar_ler(Radar& r) {
   }
 
   // 3) Lê as linhas perto da casa.
-  Leitura L = {-32, INT_MAX};
+  Leitura L = {-32, INT_MAX, INT_MAX};
   File f = LittleFS.open(ARQ, "r");
   bool ok = f && ler_png(f, L);
   if (f) f.close();
@@ -261,8 +265,9 @@ bool radar_ler(Radar& r) {
   r.lidoMs = millis();
   r.dbzCasa = L.dbzCasa;
   r.kmChuva = L.d2 == INT_MAX ? -1 : (int)lroundf(sqrtf((float)L.d2) * RADAR_KM_POR_PX);
-  Serial.printf("[radar] quadro %lu: %d dBZ na casa, chuva mais perto %d km\n", (unsigned long)quadro, r.dbzCasa,
-                r.kmChuva);
+  r.kmAlgo = L.d2Algo == INT_MAX ? -1 : (int)lroundf(sqrtf((float)L.d2Algo) * RADAR_KM_POR_PX);
+  Serial.printf("[radar] quadro %lu: %d dBZ na casa, chuva mais perto %d km, fraca %d km\n", (unsigned long)quadro,
+                r.dbzCasa, r.kmChuva, r.kmAlgo);
   return true;
 }
 

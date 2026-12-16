@@ -10,6 +10,7 @@ struct Radar {
   uint32_t lidoMs;  // millis() da leitura
   int dbzCasa;      // refletividade no pixel da casa (~1 km); -32 = nada
   int kmChuva;      // distância da chuva mais próxima (>= RADAR_VEM_DBZ) até RADAR_RAIO_PX; -1 = nenhuma
+  int kmAlgo;       // distância da chuva mais próxima (>= RADAR_ALGO_DBZ) até RADAR_LONGE_PX; -1 = nenhuma
 };
 
 // Lê o quadro mais novo. Se for o mesmo da última leitura, só atualiza lidoMs. Falso se falhar.

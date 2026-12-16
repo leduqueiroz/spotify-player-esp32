@@ -288,6 +288,9 @@ bool clima_atualizar() {
     chuvaKm = radar.kmChuva;
     chuvaEm = RADAR_VEM_MIN;
     chance = 0;
+  } else if (radarOk && !chovendo && radar.kmAlgo < 0) {  // modelos preveem chuva, mas o radar está limpo
+    chuvaEm = -1;
+    chance = 0;
   }
 
   // Código final.
@@ -324,8 +327,8 @@ bool clima_atualizar() {
     e.versao++;
   }
   Serial.printf("[clima] %d modelos: %.1f°, nuvens %.0f%%, sol %.0f%%, chuva %d/%d, trovoada %d, próxima chuva %d min "
-                "(%d%%), radar %s %d dBZ %d km, %s -> código %d, %s%s\n",
+                "(%d%%), radar %s %d dBZ %d km (fraca %d km), %s -> código %d, %s%s\n",
                 nModelos, temp, nuvens, sol * 100, nChuva, N_MODELOS, nTempest, chuvaEm, chance,
-                radarOk ? "ok" : "velho", radar.dbzCasa, radar.kmChuva, dia ? "dia" : "noite", codigo, clima_nome(tipo), soSol ? " (só sol)" : "");
+                radarOk ? "ok" : "velho", radar.dbzCasa, radar.kmChuva, radar.kmAlgo, dia ? "dia" : "noite", codigo, clima_nome(tipo), soSol ? " (só sol)" : "");
   return true;
 }
