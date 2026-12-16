@@ -19,6 +19,7 @@ Clima clima_classificar(int codigo, float temperatura, bool dia, bool vemChuva, 
 int clima_chuva_em_min(const ClimaEstado& e, uint32_t agora);
 // Dia = das 6h às 19h pelo relógio (sem relógio: usa o is_day da Open-Meteo).
 bool clima_eh_dia(bool diaApi);
+bool clima_hora_de_sol();  // pode sortear frase que fala de sol agora?
 // Sorteia uma frase do clima, sem repetir a última mostrada.
 const Frase& clima_sortear_frase(Clima c, bool soSol);
 // Tarefa de rede: busca o clima atual na Open-Meteo e publica em g_estado.

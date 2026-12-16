@@ -80,6 +80,8 @@ constexpr uint16_t COR_PRETO = 0x0000;
 #define BRILHO_NORMAL 255  // 100%
 #define BRILHO_DESCANSO 153  // 60%
 #define BRILHO_NOITE 64  // 25%
+#define SOL_INICIO_H 7   // frases que falam de sol: só das 7h às 18h
+#define SOL_FIM_H 18
 #define NOITE_INICIO_H 23
 #define NOITE_FIM_H 7
 

@@ -128,8 +128,10 @@ static bool ler_png(File& f, Leitura& L) {
     return false;
   }
 
-  tinfl_decompressor* dec = (tinfl_decompressor*)malloc(sizeof(tinfl_decompressor));
+  // O dicionário (32 KB) primeiro: é o que precisa do maior bloco livre. Se o descompressor
+  // (~11 KB) vier antes, ele pode cair nesse bloco e não sobrar 32 KB seguidos.
   uint8_t* dic = (uint8_t*)malloc(TINFL_LZ_DICT_SIZE);
+  tinfl_decompressor* dec = (tinfl_decompressor*)malloc(sizeof(tinfl_decompressor));
   uint8_t* mem = (uint8_t*)malloc(2 * (LINHA + 1) + ENTRADA);  // linha atual, anterior e entrada
   bool ok = false;
   if (!dec || !dic || !mem) {

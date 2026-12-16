@@ -68,14 +68,17 @@ bool clima_eh_dia(bool diaApi) {
   return h >= 6 && h < 19;
 }
 
-// Frases de sol só de dia (6h-19h).
-static bool hora_de_sol() { return clima_eh_dia(true); }
+// Frases que falam de sol só entre SOL_INICIO_H e SOL_FIM_H. Sem relógio, nenhuma.
+bool clima_hora_de_sol() {
+  int h, m;
+  return relogio(h, m) && h >= SOL_INICIO_H && h < SOL_FIM_H;
+}
 
 const Frase& clima_sortear_frase(Clima c, bool soSol) {
   static const Frase* ultima = nullptr;
   const Frase* lista;
   size_t n;
-  bool semSol = !hora_de_sol();
+  bool semSol = !clima_hora_de_sol();
   if (soSol && !semSol) {
     lista = FRASES_SO_SOL;
     n = N(FRASES_SO_SOL);

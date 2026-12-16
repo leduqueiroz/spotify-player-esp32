@@ -32,6 +32,7 @@ static struct {
 static const Frase* s_frase = nullptr;
 static Clima s_tipoFrase;
 static bool s_soSolFrase;
+static bool s_horaSolFrase;
 static uint16_t s_tinta, s_base;
 static uint32_t s_quadro = 0, s_ultimo = 0;
 
@@ -66,10 +67,14 @@ static void retratar() {
   }
   g_estado.pollRapido = s.descanso;
   if (s.descanso) capas_pedir(CAPA_DESCANSO, capa);
-  if (!s_frase || s_tipoFrase != s.tipo || s_soSolFrase != s.soSol) {  // o clima mudou com a tela aberta
+  // Sorteia de novo se o clima mudou com a tela aberta ou se entrou/saiu o horário das frases de sol
+  // (também cobre o boot: a frase sorteada antes do relógio não fala de sol e é trocada quando ele chega).
+  bool horaSol = clima_hora_de_sol();
+  if (!s_frase || s_tipoFrase != s.tipo || s_soSolFrase != s.soSol || s_horaSolFrase != horaSol) {
     s_frase = &clima_sortear_frase(s.tipo, s.soSol);
     s_tipoFrase = s.tipo;
     s_soSolFrase = s.soSol;
+    s_horaSolFrase = horaSol;
   }
   const Paleta& pal = clima_paleta(s.tipo);
   s_tinta = pal.textoBranco ? COR_BRANCO : COR_TINTA;
