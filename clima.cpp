@@ -17,9 +17,10 @@ static const Paleta PALETAS[N_CLIMAS] = {
     {0xEAE8E3, {0xE2DFD8, 0xF4F3EF, 0xCFCBC2}, false},  // neblina
     {0xD3DBE4, {0xB4C6DA, 0xE6ECF2, 0x8FA9C6}, false},  // vem chuva
     {0xEEE3D2, {0xF6CFA0, 0xF3EEE6, 0xD9DCE3}, false},  // parcialmente ensolarado
+    {0xD6DFE8, {0xB6CBE4, 0xE6ECF2, 0x93B2D9}, false},  // garoa
 };
 
-static const char* NOMES[N_CLIMAS] = {"calor", "frio", "noite", "nublado", "chuva", "tempestade", "neblina", "vem chuva", "parcialmente ensolarado"};
+static const char* NOMES[N_CLIMAS] = {"calor", "frio", "noite", "nublado", "chuva", "tempestade", "neblina", "vem chuva", "parcialmente ensolarado", "garoa"};
 
 const Paleta& clima_paleta(Clima c) { return PALETAS[(int)c]; }
 const char* clima_nome(Clima c) { return NOMES[(int)c]; }
@@ -27,7 +28,8 @@ const char* clima_nome(Clima c) { return NOMES[(int)c]; }
 Clima clima_classificar(int codigo, float t, bool dia, bool vemChuva, bool& soSol) {
   soSol = false;
   if (codigo >= 95 && codigo <= 99) return Clima::Tempestade;
-  if ((codigo >= 51 && codigo <= 67) || (codigo >= 80 && codigo <= 82)) return Clima::Chuva;
+  if (codigo >= 51 && codigo <= 57) return Clima::Garoa;
+  if ((codigo >= 61 && codigo <= 67) || (codigo >= 80 && codigo <= 82)) return Clima::Chuva;
   if (vemChuva) return Clima::VemChuva;
   if (codigo == 45 || codigo == 48) return Clima::Neblina;
   if ((codigo >= 71 && codigo <= 77) || codigo == 85 || codigo == 86 || t < 15.f) return Clima::Frio;
@@ -93,6 +95,7 @@ const Frase& clima_sortear_frase(Clima c, bool soSol) {
         else lista = FRASES_NUBLADO_NOITE, n = N(FRASES_NUBLADO_NOITE);
         break;
       case Clima::Chuva: lista = FRASES_CHUVA; n = N(FRASES_CHUVA); break;
+      case Clima::Garoa: lista = FRASES_GAROA; n = N(FRASES_GAROA); break;
       case Clima::Tempestade: lista = FRASES_TEMPESTADE; n = N(FRASES_TEMPESTADE); break;
       case Clima::VemChuva: lista = FRASES_VEM_CHUVA; n = N(FRASES_VEM_CHUVA); break;
       case Clima::Parcial: lista = FRASES_PARCIAL; n = N(FRASES_PARCIAL); break;
@@ -303,7 +306,9 @@ bool clima_atualizar() {
   int codigo;
   if (chovendo) {  // trovoada: algum modelo vê trovão (com radar forte, se houver radar) ou radar muito forte
     bool trovao = nTempest >= 1 && (!radarOk || radarForte);
-    codigo = (trovao || (radarOk && radar.dbzCasa >= RADAR_TEMPESTADE_DBZ)) ? 95 : 61;
+    // Radar na faixa do meio (RADAR_ALGO_DBZ..39) com a maioria dos modelos: garoa, não chuva forte.
+    bool garoa = radarOk && !radarForte;
+    codigo = (trovao || (radarOk && radar.dbzCasa >= RADAR_TEMPESTADE_DBZ)) ? 95 : (garoa ? 53 : 61);
   }
   else if (nNeblina >= CLIMA_MAIORIA) codigo = 45;
   else if (clima_eh_dia(dia) && sol >= 0) {

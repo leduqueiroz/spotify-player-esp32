@@ -45,6 +45,13 @@ static const Frase FRASES_CHUVA[] = {
     {"Tá caindo", "o mundo, porra.", "Fica em casa e solta o som."},
 };
 
+// Garoa: o radar vê chuva fraca na casa (25 a 39 dBZ) e a maioria dos modelos vê chuva.
+static const Frase FRASES_GAROA[] = {
+    {"Garoinha", "de merda.", "Não molha, só enche o saco."},
+    {"Tá garoando,", "porra.", "Nem chuva direito sabe ser."},
+    {"Chuvinha", "de bosta.", "Nem precisa de guarda-chuva."},
+};
+
 // Chuva prevista para a próxima hora. A legenda dá lugar à estimativa
 // ("Chuva em uns 45 min, 70% de chance"); a daqui só aparece se faltar a previsão.
 static const Frase FRASES_VEM_CHUVA[] = {
@@ -54,7 +61,7 @@ static const Frase FRASES_VEM_CHUVA[] = {
 };
 
 static const Frase FRASES_PARCIAL[] = {
-    {"Tem sol, tem", "nuvem, caraio.", "Decide aí, São Pedro."},
+    {"Céu indeciso", "do caralho.", "Decide aí, São Pedro."},
     {"Sol tímido", "do caralho.", "Aparece e some. O som não."},
     {"Solzinho", "meia-bomba.", "Sol vai, sol vem. O som fica."},
 };

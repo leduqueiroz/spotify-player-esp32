@@ -3,8 +3,8 @@
 #pragma once
 #include <Arduino.h>
 
-enum class Clima : uint8_t { Calor, Frio, Noite, Nublado, Chuva, Tempestade, Neblina, VemChuva, Parcial };
-#define N_CLIMAS 9
+enum class Clima : uint8_t { Calor, Frio, Noite, Nublado, Chuva, Tempestade, Neblina, VemChuva, Parcial, Garoa };
+#define N_CLIMAS 10
 
 struct ClimaEstado {
   bool valido;

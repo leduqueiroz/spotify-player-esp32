@@ -179,6 +179,18 @@ void icone_clima(Canvas& c, Clima tipo, float cx, float cy, uint16_t cor, uint32
       }
       break;
     }
+    case Clima::Garoa: {  // nuvem e 4 pinguinhos curtos caindo devagar
+      float ny = cy - 7;
+      sdf_pintar(c, bx0, by0, bx1, by1, cor, 255,
+                 [&](float px, float py) { return fabsf(sd_nuvem(px, py, cx, ny, 0.9f)) - 1.f; });
+      for (int i = 0; i < 4; i++) {
+        float fase = fmodf(t / 2.f + i * 0.37f, 1.f);
+        float gx = cx - 9 + i * 6, gy = cy + 6 + fase * 12;
+        uint8_t a = (uint8_t)(200 * sinf(fase * 3.14159f));
+        forma_linha(c, gx, gy, gx - 0.5f, gy + 2, 1.6f, cor, a);
+      }
+      break;
+    }
     case Clima::Parcial: {  // sol girando atrás de uma nuvem que balança
       float rot = fmodf(t / 16.f, 1.f) * PI2;
       float sx = cx + 7, sy = cy - 7;

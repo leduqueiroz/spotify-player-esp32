@@ -97,8 +97,8 @@ Para publicar a página: no GitHub, **Settings → Pages → Branch `main`, past
 | Brilho e horário noturno | `config.h` (`BRILHO_*`, `NOITE_INICIO_H`, `NOITE_FIM_H`) |
 | Cores de cada clima | tabela de paletas em `clima.cpp` |
 
-Dia e noite seguem o relógio: **dia das 6h às 19h**. Frases com "sol" só aparecem de dia e as
-de noite só à noite.
+Dia e noite seguem o relógio: **dia das 6h às 19h**. Frases com "sol" só aparecem das 7h às 18h
+e as de noite só à noite.
 
 ## 7. Detalhes técnicos
 
