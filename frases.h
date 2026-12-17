@@ -62,7 +62,7 @@ static const Frase FRASES_VEM_CHUVA[] = {
 
 static const Frase FRASES_PARCIAL[] = {
     {"Céu indeciso", "do caralho.", "Decide aí, São Pedro."},
-    {"Sol tímido", "do caralho.", "Aparece e some. O som não."},
+    {"Sol tímido", "pra caralho.", "Aparece e some. O som não."},
     {"Solzinho", "meia-bomba.", "Sol vai, sol vem. O som fica."},
 };
 
